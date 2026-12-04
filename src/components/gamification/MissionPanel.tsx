@@ -18,6 +18,7 @@ import {
   renderAvatarIcon,
   STUDENT_AVATARS,
 } from './avatars';
+import { DigitalSafetyTipCard } from './DigitalSafetyTipCard';
 import { MissionJourneyMap } from './MissionJourneyMap';
 
 interface MissionPanelProps {
@@ -194,8 +195,10 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
         onSelectMission={handleSelectMissionNode}
       />
 
-      {/* Lista de Missões */}
+      {/* Lista de Missões + Dica Aleatória de Segurança Digital */}
       <div className="flex-1 overflow-y-auto p-4 space-y-5">
+        <DigitalSafetyTipCard />
+
         {MISSIONS_DATA.map((mission) => {
           const isCompleted = completedMissionIds.includes(mission.id);
           const isFocused = activeMissionId === mission.id;
