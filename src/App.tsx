@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { BrowserViewportContent } from './components/chrome/BrowserViewportContent';
+import { AvatarId, getStudentAvatar } from './components/gamification/avatars';
 import { MissionPanel } from './components/gamification/MissionPanel';
 import { GuidedTour, TOUR_STORAGE_KEY } from './components/onboarding/GuidedTour';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
@@ -43,6 +44,7 @@ interface SavedProgress {
   stars: number;
   completedStepIds: string[];
   completedMissionIds: string[];
+  avatarId: AvatarId;
 }
 
 function createInitialTab(): BrowserTab {
@@ -87,13 +89,23 @@ export default function App() {
           Array.isArray(parsed.completedStepIds) &&
           Array.isArray(parsed.completedMissionIds)
         ) {
-          return parsed;
+          return {
+            stars: parsed.stars,
+            completedStepIds: parsed.completedStepIds,
+            completedMissionIds: parsed.completedMissionIds,
+            avatarId: parsed.avatarId || 'astronauta',
+          };
         }
       }
     } catch {
       // Ignora erro de armazenamento local
     }
-    return { stars: 0, completedStepIds: [], completedMissionIds: [] };
+    return {
+      stars: 0,
+      completedStepIds: [],
+      completedMissionIds: [],
+      avatarId: 'astronauta',
+    };
   });
 
   const [missionsOpenDesktop, setMissionsOpenDesktop] = useState(true);
@@ -167,6 +179,7 @@ export default function App() {
         );
 
         return {
+          ...prev,
           stars: prev.stars + mission.starsReward,
           completedStepIds: nextSteps,
           completedMissionIds: [...prev.completedMissionIds, mission.id],
@@ -347,8 +360,26 @@ export default function App() {
     [muted]
   );
 
+  const handleSelectAvatar = useCallback(
+    (nextAvatarId: AvatarId) => {
+      playTone('click', muted);
+      const chosen = getStudentAvatar(nextAvatarId);
+      setProgress((prev) => ({
+        ...prev,
+        avatarId: nextAvatarId,
+      }));
+      setToastMessage(`Personagem "${chosen.name}" escolhido para a sua jornada!`);
+    },
+    [muted]
+  );
+
   const handleResetSession = () => {
-    setProgress({ stars: 0, completedStepIds: [], completedMissionIds: [] });
+    setProgress({
+      stars: 0,
+      completedStepIds: [],
+      completedMissionIds: [],
+      avatarId: 'astronauta',
+    });
     setBlockLogs([]);
     const freshTab = createInitialTab();
     setTabs([freshTab]);
@@ -634,6 +665,8 @@ export default function App() {
               completedStepIds={progress.completedStepIds}
               completedMissionIds={progress.completedMissionIds}
               stars={progress.stars}
+              avatarId={progress.avatarId}
+              onSelectAvatar={handleSelectAvatar}
               onNavigateToUrl={navigateActiveTab}
               onCompleteQuiz={handleCompleteQuiz}
             />
@@ -648,6 +681,8 @@ export default function App() {
                 completedStepIds={progress.completedStepIds}
                 completedMissionIds={progress.completedMissionIds}
                 stars={progress.stars}
+                avatarId={progress.avatarId}
+                onSelectAvatar={handleSelectAvatar}
                 onNavigateToUrl={navigateActiveTab}
                 onCompleteQuiz={handleCompleteQuiz}
                 onCloseMobile={() => setMissionsOpenMobile(false)}

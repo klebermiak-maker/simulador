@@ -9,12 +9,14 @@ import {
   Trophy,
 } from 'lucide-react';
 import { MissionDefinition } from '../../types/browser';
+import { AvatarId, getStudentAvatar, renderAvatarIcon } from './avatars';
 
 interface MissionJourneyMapProps {
   missions: MissionDefinition[];
   completedStepIds: string[];
   completedMissionIds: string[];
   activeMissionId: string | null;
+  avatarId: AvatarId;
   onSelectMission: (missionId: string) => void;
 }
 
@@ -40,11 +42,13 @@ export const MissionJourneyMap: React.FC<MissionJourneyMapProps> = ({
   completedStepIds,
   completedMissionIds,
   activeMissionId,
+  avatarId,
   onSelectMission,
 }) => {
   const completedCount = completedMissionIds.length;
   const totalMissions = missions.length;
   const allComplete = completedCount === totalMissions;
+  const avatar = getStudentAvatar(avatarId);
 
   // Primeira missão ainda não concluída é destacada como "Próxima Meta"
   const nextMission = missions.find((m) => !completedMissionIds.includes(m.id)) || null;
@@ -187,6 +191,16 @@ export const MissionJourneyMap: React.FC<MissionJourneyMapProps> = ({
                     <Check className="w-2.5 h-2.5 stroke-[3]" />
                   </span>
                 )}
+
+                {/* Avatar do aluno acompanhando a próxima meta na trilha */}
+                {isNextGoal && (
+                  <span
+                    title={`Seu personagem: ${avatar.name}`}
+                    className={`absolute -top-2 -right-2 w-5 h-5 rounded-full border border-white shadow-sm flex items-center justify-center ${avatar.bgClass} ${avatar.textClass}`}
+                  >
+                    {renderAvatarIcon(avatarId, 'w-3 h-3')}
+                  </span>
+                )}
               </span>
 
               <span
@@ -212,14 +226,24 @@ export const MissionJourneyMap: React.FC<MissionJourneyMapProps> = ({
           }}
           className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none"
         >
-          <span
-            className={`w-10 h-10 rounded-full flex items-center justify-center border-2 ${
-              allComplete
-                ? 'bg-amber-500 border-amber-600 text-white ring-4 ring-amber-100 shadow-sm'
-                : 'bg-amber-50/70 border-dashed border-amber-300 text-amber-500'
-            }`}
-          >
-            <Trophy className="w-4 h-4" />
+          <span className="relative inline-flex">
+            <span
+              className={`w-10 h-10 rounded-full flex items-center justify-center border-2 ${
+                allComplete
+                  ? 'bg-amber-500 border-amber-600 text-white ring-4 ring-amber-100 shadow-sm'
+                  : 'bg-amber-50/70 border-dashed border-amber-300 text-amber-500'
+              }`}
+            >
+              <Trophy className="w-4 h-4" />
+            </span>
+            {allComplete && (
+              <span
+                title={`Seu personagem: ${avatar.name}`}
+                className={`absolute -top-2 -right-2 w-5 h-5 rounded-full border border-white shadow-sm flex items-center justify-center ${avatar.bgClass} ${avatar.textClass}`}
+              >
+                {renderAvatarIcon(avatarId, 'w-3 h-3')}
+              </span>
+            )}
           </span>
           <span
             className={`mt-0.5 text-[10px] leading-none font-semibold whitespace-nowrap ${

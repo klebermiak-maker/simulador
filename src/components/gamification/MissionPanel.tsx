@@ -1,7 +1,10 @@
 import React, { useRef, useState } from 'react';
 import {
   Award,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Circle,
   Sparkles,
   Star,
@@ -9,12 +12,20 @@ import {
 } from 'lucide-react';
 import { MISSIONS_DATA } from '../../data/safeFilter';
 import { MissionDefinition } from '../../types/browser';
+import {
+  AvatarId,
+  getStudentAvatar,
+  renderAvatarIcon,
+  STUDENT_AVATARS,
+} from './avatars';
 import { MissionJourneyMap } from './MissionJourneyMap';
 
 interface MissionPanelProps {
   completedStepIds: string[];
   completedMissionIds: string[];
   stars: number;
+  avatarId: AvatarId;
+  onSelectAvatar: (avatarId: AvatarId) => void;
   onNavigateToUrl: (url: string) => void;
   onCompleteQuiz: (mission: MissionDefinition) => void;
   onCloseMobile?: () => void;
@@ -24,6 +35,8 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
   completedStepIds,
   completedMissionIds,
   stars,
+  avatarId,
+  onSelectAvatar,
   onNavigateToUrl,
   onCompleteQuiz,
   onCloseMobile,
@@ -31,7 +44,10 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
   const [quizFeedback, setQuizFeedback] = useState<Record<string, 'correct' | 'wrong'>>({});
   const [activeMissionId, setActiveMissionId] = useState<string | null>(null);
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   const missionRefs = useRef<Record<string, HTMLElement | null>>({});
+
+  const currentAvatar = getStudentAvatar(avatarId);
 
   const level = Math.floor(stars / 40) + 1;
   const levelName =
@@ -64,31 +80,108 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
 
   return (
     <aside className="flex flex-col h-full bg-white border-l border-slate-200 text-slate-900">
-      {/* Header */}
-      <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-3">
-        <div>
-          <h2 className="font-display text-lg font-bold text-slate-900">Diário de Missões</h2>
-          <p className="text-xs text-slate-600 mt-0.5">
-            {levelName} · Nível <span className="font-mono tabular-nums font-semibold">{level}</span>
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
-            <Star className="w-4 h-4 text-amber-500 fill-amber-400" />
-            <span className="font-mono tabular-nums text-sm font-bold text-amber-900">{stars}</span>
-          </div>
-          {onCloseMobile && (
+      {/* Header + Seletor de Avatar do Aluno */}
+      <div className="p-4 border-b border-slate-200 bg-white">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
-              onClick={onCloseMobile}
-              aria-label="Fechar diário de missões"
-              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 lg:hidden"
+              onClick={() => setAvatarPickerOpen((prev) => !prev)}
+              aria-expanded={avatarPickerOpen}
+              aria-label={`Personagem atual: ${currentAvatar.name}. Toque para trocar de avatar`}
+              className={`min-h-[44px] min-w-[44px] rounded-xl border-2 flex items-center justify-center transition-transform hover:scale-105 shrink-0 ${currentAvatar.bgClass} ${currentAvatar.textClass} ${currentAvatar.borderClass}`}
             >
-              <X className="w-5 h-5" />
+              {renderAvatarIcon(avatarId, 'w-5 h-5')}
             </button>
-          )}
+            <div className="min-w-0">
+              <h2 className="font-display text-base sm:text-lg font-bold text-slate-900 leading-tight truncate">
+                Diário de Missões
+              </h2>
+              <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-600">
+                <span className="truncate font-medium">{currentAvatar.name}</span>
+                <span aria-hidden="true">·</span>
+                <span className="whitespace-nowrap">
+                  Nível <span className="font-mono tabular-nums font-semibold">{level}</span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5">
+              <Star className="w-4 h-4 text-amber-500 fill-amber-400 shrink-0" />
+              <span className="font-mono tabular-nums text-sm font-bold text-amber-900">{stars}</span>
+            </div>
+            {onCloseMobile && (
+              <button
+                type="button"
+                onClick={onCloseMobile}
+                aria-label="Fechar diário de missões"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 lg:hidden"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            )}
+          </div>
         </div>
+
+        {/* Botão para abrir/fechar escolha do personagem */}
+        <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
+          <span className="text-slate-500 truncate">{levelName}</span>
+          <button
+            type="button"
+            onClick={() => setAvatarPickerOpen((prev) => !prev)}
+            className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold transition-colors whitespace-nowrap shrink-0"
+          >
+            <span>Escolher Avatar</span>
+            {avatarPickerOpen ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
+
+        {/* Grade de Seleção de Personagem */}
+        {avatarPickerOpen && (
+          <div
+            role="radiogroup"
+            aria-label="Escolha seu personagem da jornada"
+            className="mt-3 pt-3 border-t border-slate-100 grid grid-cols-3 gap-2"
+          >
+            {STUDENT_AVATARS.map((item) => {
+              const selected = item.id === avatarId;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => {
+                    onSelectAvatar(item.id);
+                    setAvatarPickerOpen(false);
+                  }}
+                  className={`relative min-h-[60px] p-2 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all ${
+                    selected
+                      ? `${item.bgClass} ${item.borderClass} ${item.textClass} ring-2 ring-blue-500`
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white hover:border-slate-300'
+                  }`}
+                >
+                  {selected && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-1 right-1 w-4 h-4 rounded-full bg-blue-700 text-white flex items-center justify-center"
+                    >
+                      <Check className="w-2.5 h-2.5 stroke-[3]" />
+                    </span>
+                  )}
+                  {renderAvatarIcon(item.id, 'w-5 h-5')}
+                  <span className="text-[11px] font-semibold leading-none">{item.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Mapa de Missões com Ícones Conectados */}
@@ -97,6 +190,7 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
         completedStepIds={completedStepIds}
         completedMissionIds={completedMissionIds}
         activeMissionId={activeMissionId}
+        avatarId={avatarId}
         onSelectMission={handleSelectMissionNode}
       />
 
