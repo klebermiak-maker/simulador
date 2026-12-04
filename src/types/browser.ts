@@ -3,6 +3,10 @@ export type SiteId =
   | 'sistema-solar'
   | 'ciclo-agua'
   | 'planta-3d'
+  | 'relevo-3d'
+  | 'globo-3d'
+  | 'solidos-3d'
+  | 'matematica-lab'
   | 'biomas-brasil'
   | 'seguranca-digital'
   | 'busca-resultados'
@@ -56,7 +60,7 @@ export interface MissionDefinition {
   bnccCode: string;
   targetUrl: string;
   badgeName: string;
-  badgeIcon: 'planet' | 'droplet' | 'shield' | 'leaf';
+  badgeIcon: 'planet' | 'droplet' | 'shield' | 'leaf' | 'mountain' | 'globe' | 'shapes' | 'calculator';
   starsReward: number;
   description: string;
   steps: { id: string; label: string }[];

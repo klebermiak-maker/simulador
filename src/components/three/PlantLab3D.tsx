@@ -328,7 +328,7 @@ export const PlantLab3D: React.FC<PlantLab3DProps> = ({ onBalanceCare }) => {
   const balanced = sunlight >= 55 && water >= 55;
 
   return (
-    <div className="relative w-full h-[540px] sm:h-[600px] bg-emerald-50 overflow-hidden rounded-xl border border-emerald-200">
+    <div className="relative w-full h-full min-h-[420px] bg-emerald-50 overflow-hidden">
       <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
 
       {/* Top-Left Concept Readout */}

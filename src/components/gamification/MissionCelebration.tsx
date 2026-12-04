@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Award, Compass, Droplets, Leaf, ShieldCheck, Star, Trophy, X } from 'lucide-react';
+import { Award, Boxes, Calculator, Compass, Droplets, Globe, Leaf, Mountain, ShieldCheck, Star, Trophy, X } from 'lucide-react';
 import { MissionDefinition } from '../../types/browser';
 import { AvatarId, getStudentAvatar, renderAvatarIcon } from './avatars';
 
@@ -176,6 +176,10 @@ export const MissionCelebration: React.FC<MissionCelebrationProps> = ({
     if (mission.badgeIcon === 'planet') return <Compass className="w-7 h-7 text-blue-700" />;
     if (mission.badgeIcon === 'droplet') return <Droplets className="w-7 h-7 text-sky-600" />;
     if (mission.badgeIcon === 'shield') return <ShieldCheck className="w-7 h-7 text-emerald-700" />;
+    if (mission.badgeIcon === 'mountain') return <Mountain className="w-7 h-7 text-orange-700" />;
+    if (mission.badgeIcon === 'globe') return <Globe className="w-7 h-7 text-sky-700" />;
+    if (mission.badgeIcon === 'shapes') return <Boxes className="w-7 h-7 text-indigo-700" />;
+    if (mission.badgeIcon === 'calculator') return <Calculator className="w-7 h-7 text-violet-700" />;
     return <Leaf className="w-7 h-7 text-emerald-600" />;
   };
 

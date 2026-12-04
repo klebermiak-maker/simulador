@@ -426,7 +426,7 @@ export const WaterCycle3D: React.FC<WaterCycle3DProps> = ({ onInteractStage }) =
   const currentStage = STAGE_COPY[stage];
 
   return (
-    <div className="relative w-full h-[540px] sm:h-[600px] bg-sky-100 overflow-hidden rounded-xl border border-slate-200">
+    <div className="relative w-full h-full min-h-[420px] bg-sky-100 overflow-hidden">
       <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
 
       {/* Top-Left Concept Readout (Solid high-contrast card) */}

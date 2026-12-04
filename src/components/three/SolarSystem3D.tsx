@@ -578,7 +578,7 @@ export const SolarSystem3D: React.FC<SolarSystem3DProps> = ({ onInspectPlanet })
   const currentFact = PLANETS[selectedPlanet];
 
   return (
-    <div className="relative w-full h-[540px] sm:h-[600px] bg-slate-950 overflow-hidden rounded-xl border border-slate-800">
+    <div className="relative w-full h-full min-h-[420px] bg-slate-950 overflow-hidden">
       {/* Dedicated isolated WebGL mount */}
       <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
 

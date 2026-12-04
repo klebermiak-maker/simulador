@@ -12,7 +12,10 @@ export const BrowserLoadingSkeleton: React.FC<BrowserLoadingSkeletonProps> = ({
   const is3DPortal =
     targetSiteId === 'sistema-solar' ||
     targetSiteId === 'ciclo-agua' ||
-    targetSiteId === 'planta-3d';
+    targetSiteId === 'planta-3d' ||
+    targetSiteId === 'relevo-3d' ||
+    targetSiteId === 'globo-3d' ||
+    targetSiteId === 'solidos-3d';
 
   const isSearch = targetSiteId === 'busca-resultados';
 
@@ -21,25 +24,22 @@ export const BrowserLoadingSkeleton: React.FC<BrowserLoadingSkeletonProps> = ({
       role="status"
       aria-live="polite"
       aria-label="Carregando página segura"
-      className="relative w-full"
+      className={`relative w-full ${is3DPortal ? 'h-full flex flex-col' : ''}`}
     >
       {/* Barra fina de progresso no topo do viewport estilo Chrome */}
-      <div className="sticky top-0 z-20 h-[3px] w-full bg-slate-200 overflow-hidden">
+      <div className="sticky top-0 z-20 h-[3px] w-full bg-slate-200 overflow-hidden shrink-0">
         <div className="h-full w-2/3 bg-blue-600 rounded-r-full animate-[chromeLoadBar_380ms_cubic-bezier(0.16,1,0.3,1)_forwards]" />
       </div>
 
       {is3DPortal ? (
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="space-y-2">
-              <div className="h-3 w-44 rounded bg-slate-200 skeleton-shimmer" />
-              <div className="h-7 w-72 sm:w-96 rounded-lg bg-slate-200 skeleton-shimmer" />
-            </div>
-            <div className="h-4 w-56 rounded bg-slate-200 skeleton-shimmer" />
+        <div className="flex-1 min-h-0 flex flex-col">
+          <div className="px-4 sm:px-5 py-2.5 bg-white border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+            <div className="h-5 w-64 sm:w-80 rounded bg-slate-200 skeleton-shimmer" />
+            <div className="h-9 w-28 rounded-lg bg-slate-200 skeleton-shimmer" />
           </div>
 
-          <div className="w-full h-[540px] sm:h-[600px] rounded-xl border border-slate-200 bg-white p-5 flex flex-col justify-between">
-            <div className="w-72 max-w-full rounded-xl border border-slate-100 bg-slate-50 p-4 space-y-2.5">
+          <div className="flex-1 min-h-[420px] w-full bg-slate-100 p-5 flex flex-col justify-between">
+            <div className="w-72 max-w-full rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
               <div className="h-3 w-32 rounded bg-slate-200 skeleton-shimmer" />
               <div className="h-5 w-48 rounded bg-slate-200 skeleton-shimmer" />
               <div className="h-3 w-full rounded bg-slate-200 skeleton-shimmer" />
@@ -53,7 +53,7 @@ export const BrowserLoadingSkeleton: React.FC<BrowserLoadingSkeletonProps> = ({
               </span>
             </div>
 
-            <div className="mx-auto w-full max-w-xl h-14 rounded-xl bg-slate-100 border border-slate-200 skeleton-shimmer" />
+            <div className="mx-auto w-full max-w-xl h-14 rounded-xl bg-white border border-slate-200 skeleton-shimmer" />
           </div>
         </div>
       ) : isSearch ? (

@@ -4,11 +4,15 @@ import {
   ArrowRight,
   Award,
   BookOpen,
+  Boxes,
+  Calculator,
   Compass,
   Droplets,
+  Globe,
   Home,
   Leaf,
   Lock,
+  Mountain,
   Plus,
   RotateCw,
   Shield,
@@ -241,6 +245,18 @@ export default function App() {
       if (resolution.siteId === 'planta-3d') {
         completeStep('visit-plant');
       }
+      if (resolution.siteId === 'relevo-3d') {
+        completeStep('visit-relevo');
+      }
+      if (resolution.siteId === 'globo-3d') {
+        completeStep('visit-globo');
+      }
+      if (resolution.siteId === 'solidos-3d') {
+        completeStep('visit-solidos');
+      }
+      if (resolution.siteId === 'matematica-lab') {
+        completeStep('visit-matematica');
+      }
 
       setTabs((prev) =>
         prev.map((tab) => {
@@ -383,6 +399,14 @@ export default function App() {
   const canGoBack = activeTab.historyIndex > 0;
   const canGoForward = activeTab.historyIndex < activeTab.history.length - 1;
   const isBlocked = activeTab.siteId === 'bloqueado';
+  const isImmersiveExperience =
+    activeTab.siteId === 'sistema-solar' ||
+    activeTab.siteId === 'ciclo-agua' ||
+    activeTab.siteId === 'planta-3d' ||
+    activeTab.siteId === 'relevo-3d' ||
+    activeTab.siteId === 'globo-3d' ||
+    activeTab.siteId === 'solidos-3d' ||
+    activeTab.siteId === 'matematica-lab';
 
   return (
     <div className="h-screen w-screen flex flex-col bg-slate-200 text-slate-900 overflow-hidden">
@@ -598,6 +622,26 @@ export default function App() {
             icon: Leaf,
           },
           {
+            label: 'Relevo & Vulcão 3D',
+            url: 'https://relevo.escola/relevo-3d',
+            icon: Mountain,
+          },
+          {
+            label: 'Globo 3D',
+            url: 'https://globo.escola/globo-3d',
+            icon: Globe,
+          },
+          {
+            label: 'Sólidos 3D',
+            url: 'https://geometria.escola/solidos-3d',
+            icon: Boxes,
+          },
+          {
+            label: 'Frações & Base 10',
+            url: 'https://matematica.escola/laboratorio',
+            icon: Calculator,
+          },
+          {
             label: 'Biomas do Brasil',
             url: 'https://enciclopedia.escola/biomas',
             icon: BookOpen,
@@ -630,7 +674,13 @@ export default function App() {
 
       {/* 4. Área Principal do Navegador + Painel Lateral de Missões */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
-        <main className="flex-1 overflow-y-auto bg-slate-50 pb-16 sm:pb-6">
+        <main
+          className={
+            isImmersiveExperience
+              ? 'flex-1 min-h-0 flex flex-col overflow-hidden bg-slate-50 pb-14 sm:pb-0'
+              : 'flex-1 overflow-y-auto bg-slate-50 pb-16 sm:pb-6'
+          }
+        >
           {isPageLoading ? (
             <BrowserLoadingSkeleton targetSiteId={activeTab.siteId} />
           ) : (

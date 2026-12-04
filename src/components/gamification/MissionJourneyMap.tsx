@@ -1,10 +1,14 @@
 import React from 'react';
 import {
+  Boxes,
+  Calculator,
   Check,
   Compass,
   Droplets,
   Flag,
+  Globe,
   Leaf,
+  Mountain,
   ShieldCheck,
   Trophy,
 } from 'lucide-react';
@@ -21,20 +25,28 @@ interface MissionJourneyMapProps {
 }
 
 const NODE_COORDS = [
-  { x: 16, y: 27, shortLabel: 'Planetas' },
-  { x: 50, y: 21, shortLabel: 'Água' },
-  { x: 84, y: 29, shortLabel: 'Escudo' },
-  { x: 66, y: 74, shortLabel: 'Plantas' },
+  { x: 17, y: 17, shortLabel: 'Planetas' },
+  { x: 50, y: 15, shortLabel: 'Água' },
+  { x: 83, y: 18, shortLabel: 'Escudo' },
+  { x: 83, y: 50, shortLabel: 'Plantas' },
+  { x: 50, y: 48, shortLabel: 'Relevo' },
+  { x: 17, y: 51, shortLabel: 'Globo' },
+  { x: 17, y: 83, shortLabel: 'Sólidos' },
+  { x: 50, y: 85, shortLabel: 'Frações' },
 ];
 
-const TROPHY_COORD = { x: 24, y: 74, shortLabel: 'Guardião' };
+const TROPHY_COORD = { x: 83, y: 82, shortLabel: 'Guardião' };
 
-// Segmentos da trilha em viewBox 0..100 x 0..100 conectando os 4 nós + troféu final
+// Segmentos da trilha em viewBox 0..100 x 0..100 conectando os 8 nós + troféu final
 const SEGMENT_PATHS = [
-  'M 16 27 Q 33 17, 50 21',
-  'M 50 21 Q 68 18, 84 29',
-  'M 84 29 C 94 46, 86 70, 66 74',
-  'M 66 74 Q 45 81, 24 74',
+  'M 17 17 Q 33 11, 50 15',
+  'M 50 15 Q 67 12, 83 18',
+  'M 83 18 C 95 28, 95 40, 83 50',
+  'M 83 50 Q 67 54, 50 48',
+  'M 50 48 Q 33 44, 17 51',
+  'M 17 51 C 5 61, 5 73, 17 83',
+  'M 17 83 Q 33 88, 50 85',
+  'M 50 85 Q 67 80, 83 82',
 ];
 
 export const MissionJourneyMap: React.FC<MissionJourneyMapProps> = ({
@@ -57,6 +69,10 @@ export const MissionJourneyMap: React.FC<MissionJourneyMapProps> = ({
     if (icon === 'planet') return <Compass className={className} />;
     if (icon === 'droplet') return <Droplets className={className} />;
     if (icon === 'shield') return <ShieldCheck className={className} />;
+    if (icon === 'mountain') return <Mountain className={className} />;
+    if (icon === 'globe') return <Globe className={className} />;
+    if (icon === 'shapes') return <Boxes className={className} />;
+    if (icon === 'calculator') return <Calculator className={className} />;
     return <Leaf className={className} />;
   };
 
@@ -73,7 +89,7 @@ export const MissionJourneyMap: React.FC<MissionJourneyMapProps> = ({
       </div>
 
       {/* Trilha Visual Interativa com Ícones Conectados */}
-      <div className="relative mt-2.5 h-[176px] w-full rounded-xl border border-slate-200 bg-white overflow-hidden">
+      <div className="relative mt-2.5 h-[246px] w-full rounded-xl border border-slate-200 bg-white overflow-hidden">
         {/* Camada SVG com a trilha conectando os ícones */}
         <svg
           viewBox="0 0 100 100"

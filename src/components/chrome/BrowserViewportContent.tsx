@@ -2,11 +2,15 @@ import React, { useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  Boxes,
+  Calculator,
   Compass,
   Droplets,
   ExternalLink,
+  Globe,
   Leaf,
   Lock,
+  Mountain,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -14,9 +18,14 @@ import {
 } from 'lucide-react';
 import { EDUCATIONAL_SITES, searchEducationalSites } from '../../data/safeFilter';
 import { BlockedDetails, SiteId } from '../../types/browser';
+import { MathLabInteractive } from '../math/MathLabInteractive';
+import { ContinentKey, EarthGlobe3D } from '../three/EarthGlobe3D';
+import { GeographyLandforms3D, LandformFocus } from '../three/GeographyLandforms3D';
+import { GeometrySolids3D, SolidKey } from '../three/GeometrySolids3D';
 import { PlantLab3D } from '../three/PlantLab3D';
 import { PlanetKey, SolarSystem3D } from '../three/SolarSystem3D';
 import { WaterCycle3D } from '../three/WaterCycle3D';
+import { ExperienceViewportShell } from './ExperienceViewportShell';
 
 interface BrowserViewportContentProps {
   siteId: SiteId;
@@ -76,6 +85,10 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
 }) => {
   const [homeQuery, setHomeQuery] = useState('');
   const [inspectedPlanets, setInspectedPlanets] = useState<PlanetKey[]>([]);
+  const [exploredLandforms, setExploredLandforms] = useState<LandformFocus[]>([]);
+  const [inspectedContinents, setInspectedContinents] = useState<ContinentKey[]>(['brasil']);
+  const [inspectedSolids, setInspectedSolids] = useState<SolidKey[]>(['cubo']);
+  const [usedSolidTool, setUsedSolidTool] = useState<boolean>(false);
   const [selectedBiome, setSelectedBiome] = useState(BIOME_CARDS[0].id);
   const [safetyChoices, setSafetyChoices] = useState<Record<string, 'safe' | 'trap'>>({});
 
@@ -100,7 +113,7 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
               O que você quer descobrir hoje?
             </h1>
             <p className="mt-2 text-sm sm:text-base text-slate-600 max-w-xl leading-relaxed">
-              Pesquise temas de ciências, acesse laboratórios em 3D e complete missões com navegação protegida pela escola.
+              Pesquise temas de ciências, geografia e matemática, acesse laboratórios em 3D e complete missões com navegação protegida pela escola.
             </p>
 
             <form onSubmit={handleHomeSearch} className="mt-5 flex flex-col sm:flex-row gap-2.5">
@@ -110,7 +123,7 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
                   type="text"
                   value={homeQuery}
                   onChange={(e) => setHomeQuery(e.target.value)}
-                  placeholder="Ex: sistema solar, ciclo da água, plantas..."
+                  placeholder="Ex: frações, sólidos 3d, vulcão, globo, sistema solar..."
                   aria-label="Pesquisar na Busca Segura"
                   className="w-full min-h-[48px] pl-11 pr-4 rounded-xl border border-slate-300 bg-white text-sm sm:text-base text-slate-900 shadow-xs focus:border-blue-600"
                 />
@@ -126,7 +139,7 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
             {/* Sugestões rápidas */}
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600">
               <span>Experimente:</span>
-              {['sistema solar', 'ciclo da água', 'plantas', 'biomas'].map((term) => (
+              {['frações', 'sólidos 3d', 'vulcão e relevo', 'globo 3d', 'sistema solar'].map((term) => (
                 <button
                   key={term}
                   type="button"
@@ -176,9 +189,17 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
                     ? Droplets
                     : site.id === 'planta-3d'
                       ? Leaf
-                      : site.id === 'biomas-brasil'
-                        ? Trees
-                        : ShieldCheck;
+                      : site.id === 'relevo-3d'
+                        ? Mountain
+                        : site.id === 'globo-3d'
+                          ? Globe
+                          : site.id === 'solidos-3d'
+                            ? Boxes
+                            : site.id === 'matematica-lab'
+                              ? Calculator
+                              : site.id === 'biomas-brasil'
+                                ? Trees
+                                : ShieldCheck;
 
               return (
                 <button
@@ -300,8 +321,9 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
               Não encontramos esse tema nos portais escolares
             </h2>
             <p className="mt-2 text-sm text-slate-600">
-              Tente pesquisar por <strong>sistema solar</strong>, <strong>água</strong>,{' '}
-              <strong>plantas</strong>, <strong>biomas</strong> ou <strong>segurança</strong>.
+              Tente pesquisar por <strong>matemática</strong>, <strong>frações</strong>,{' '}
+              <strong>sólidos 3d</strong>, <strong>relevo</strong>, <strong>globo</strong> ou{' '}
+              <strong>sistema solar</strong>.
             </p>
             <button
               type="button"
@@ -343,22 +365,19 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
   // 4. SITE EDUCATIVO 3D: SISTEMA SOLAR
   if (siteId === 'sistema-solar') {
     return (
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs text-slate-500">Planeta 3D · Astronomia para Fundamental 1</p>
-            <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
-              Observatório Espacial do Sistema Solar
-            </h1>
-          </div>
-          <p className="text-xs text-slate-600">
-            Toque nos planetas em 3D ou nos botões inferiores · Planetas inspecionados:{' '}
-            <span className="font-mono tabular-nums font-bold text-blue-700">
+      <ExperienceViewportShell
+        subtitle="Planeta 3D · Astronomia para Fundamental 1"
+        title="Observatório Espacial do Sistema Solar"
+        darkSurface
+        statusContent={
+          <span>
+            Planetas inspecionados:{' '}
+            <span className="font-mono tabular-nums font-bold text-blue-600">
               {inspectedPlanets.length}/4
             </span>
-          </p>
-        </div>
-
+          </span>
+        }
+      >
         <SolarSystem3D
           onInspectPlanet={(planetId) => {
             onCompleteStep('visit-solar');
@@ -371,26 +390,18 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
             });
           }}
         />
-      </div>
+      </ExperienceViewportShell>
     );
   }
 
   // 5. SITE EDUCATIVO 3D: CICLO DA ÁGUA
   if (siteId === 'ciclo-agua') {
     return (
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs text-slate-500">AquaMundo 3D · Ciências da Natureza</p>
-            <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
-              Simulador 3D do Ciclo da Água
-            </h1>
-          </div>
-          <p className="text-xs text-slate-600">
-            Arraste o cenário para girar e ajuste o Calor do Sol para gerar nuvens e chuva.
-          </p>
-        </div>
-
+      <ExperienceViewportShell
+        subtitle="AquaMundo 3D · Ciências da Natureza"
+        title="Simulador 3D do Ciclo da Água"
+        statusContent={<span>Ajuste o Calor do Sol para gerar nuvens e chuva</span>}
+      >
         <WaterCycle3D
           onInteractStage={(stage, heat) => {
             onCompleteStep('visit-water');
@@ -399,26 +410,18 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
             }
           }}
         />
-      </div>
+      </ExperienceViewportShell>
     );
   }
 
   // 6. SITE EDUCATIVO 3D: PLANTA VIVA E FOTOSSÍNTESE
   if (siteId === 'planta-3d') {
     return (
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs text-slate-500">BioJardim 3D · Seres Vivos</p>
-            <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
-              Laboratório da Planta Viva e Fotossíntese
-            </h1>
-          </div>
-          <p className="text-xs text-slate-600">
-            Ajuste Luz Solar e Água para observar raízes, folhas e oxigênio sendo liberado.
-          </p>
-        </div>
-
+      <ExperienceViewportShell
+        subtitle="BioJardim 3D · Seres Vivos"
+        title="Laboratório da Planta Viva e Fotossíntese"
+        statusContent={<span>Combine Luz Solar e Água para ativar o oxigênio</span>}
+      >
         <PlantLab3D
           onBalanceCare={(sun, water) => {
             onCompleteStep('visit-plant');
@@ -427,7 +430,130 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
             }
           }}
         />
-      </div>
+      </ExperienceViewportShell>
+    );
+  }
+
+  // 6B. SITE EDUCATIVO 3D: GEOGRAFIA — RELEVO E VULCÃO
+  if (siteId === 'relevo-3d') {
+    return (
+      <ExperienceViewportShell
+        subtitle="GeoRelevo 3D · Geografia & Ciências da Terra"
+        title="Maquete 3D de Relevo, Vulcão e Planalto"
+        statusContent={
+          <span>
+            Regiões exploradas:{' '}
+            <span className="font-mono tabular-nums font-bold text-orange-700">
+              {exploredLandforms.length}/3
+            </span>
+          </span>
+        }
+      >
+        <GeographyLandforms3D
+          onExploreLandform={(focus, erupting) => {
+            onCompleteStep('visit-relevo');
+            if (focus !== 'paisagem') {
+              setExploredLandforms((prev) => {
+                const next = prev.includes(focus) ? prev : [...prev, focus];
+                if (next.length >= 2 || erupting) {
+                  onCompleteStep('explore-relevo');
+                }
+                return next;
+              });
+            } else if (erupting) {
+              onCompleteStep('explore-relevo');
+            }
+          }}
+        />
+      </ExperienceViewportShell>
+    );
+  }
+
+  // 6C. SITE EDUCATIVO 3D: GEOGRAFIA & CIÊNCIAS — GLOBO TERRESTRE (DIA, NOITE E CONTINENTES)
+  if (siteId === 'globo-3d') {
+    return (
+      <ExperienceViewportShell
+        subtitle="Globo Terrestre 3D · Geografia & Astronomia"
+        title="Globo Interativo: Continentes, Dia e Noite"
+        darkSurface
+        statusContent={
+          <span>
+            Continentes visitados:{' '}
+            <span className="font-mono tabular-nums font-bold text-sky-600">
+              {inspectedContinents.length}/5
+            </span>
+          </span>
+        }
+      >
+        <EarthGlobe3D
+          onInspectGlobe={(continent, hour) => {
+            onCompleteStep('visit-globo');
+            setInspectedContinents((prev) => {
+              const next = prev.includes(continent) ? prev : [...prev, continent];
+              if (next.length >= 2 || Math.abs(hour - 12) >= 3) {
+                onCompleteStep('explore-globo');
+              }
+              return next;
+            });
+          }}
+        />
+      </ExperienceViewportShell>
+    );
+  }
+
+  // 6D. SITE EDUCATIVO 3D: MATEMÁTICA — SÓLIDOS GEOMÉTRICOS 3D
+  if (siteId === 'solidos-3d') {
+    return (
+      <ExperienceViewportShell
+        subtitle="GeoFormas 3D · Matemática e Geometria Espacial"
+        title="Laboratório 3D de Sólidos Geométricos"
+        statusContent={
+          <span>
+            Sólidos inspecionados:{' '}
+            <span className="font-mono tabular-nums font-bold text-indigo-700">
+              {inspectedSolids.length}/5
+            </span>
+          </span>
+        }
+      >
+        <GeometrySolids3D
+          onExploreSolid={(solidId, usedTool) => {
+            onCompleteStep('visit-solidos');
+            const nextToolUsed = usedSolidTool || usedTool;
+            if (usedTool && !usedSolidTool) {
+              setUsedSolidTool(true);
+            }
+            setInspectedSolids((prev) => {
+              const next = prev.includes(solidId) ? prev : [...prev, solidId];
+              if (next.length >= 2 && nextToolUsed) {
+                onCompleteStep('explore-solidos');
+              } else if (next.length >= 3) {
+                onCompleteStep('explore-solidos');
+              }
+              return next;
+            });
+          }}
+        />
+      </ExperienceViewportShell>
+    );
+  }
+
+  // 6E. SITE EDUCATIVO: MATEMÁTICA — FRAÇÕES E MATERIAL DOURADO
+  if (siteId === 'matematica-lab') {
+    return (
+      <ExperienceViewportShell
+        subtitle="MatLab Kids · Matemática para Ensino Fundamental 1"
+        title="Laboratório de Frações e Material Dourado"
+        scrollableContent
+        statusContent={<span>Experimente frações e o sistema decimal Base 10</span>}
+      >
+        <MathLabInteractive
+          onCompletePractice={() => {
+            onCompleteStep('visit-matematica');
+            onCompleteStep('practice-matematica');
+          }}
+        />
+      </ExperienceViewportShell>
     );
   }
 
