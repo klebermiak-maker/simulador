@@ -321,15 +321,31 @@ export default function App() {
     );
   };
 
-  const handleCompleteTour = useCallback(() => {
-    setTourOpen(false);
-    playTone('step', muted);
-    try {
-      localStorage.setItem(TOUR_STORAGE_KEY, 'true');
-    } catch {
-      // Silencioso se localStorage estiver bloqueado
-    }
-  }, [muted]);
+  const handleCompleteTour = useCallback(
+    (earnedStars: number) => {
+      setTourOpen(false);
+      playTone('badge', muted);
+      let firstCompletion = false;
+      try {
+        firstCompletion = localStorage.getItem(TOUR_STORAGE_KEY) !== 'true';
+        localStorage.setItem(TOUR_STORAGE_KEY, 'true');
+      } catch {
+        firstCompletion = true;
+      }
+      if (firstCompletion && earnedStars > 0) {
+        setProgress((prev) => ({
+          ...prev,
+          stars: prev.stars + earnedStars,
+        }));
+        setToastMessage(
+          `Parabéns! Você aprendeu como o navegador funciona e ganhou +${earnedStars} estrelas!`
+        );
+      } else {
+        setToastMessage('Revisão concluída! Boa exploração no Chrome Kids.');
+      }
+    },
+    [muted]
+  );
 
   const handleResetSession = () => {
     setProgress({ stars: 0, completedStepIds: [], completedMissionIds: [] });
@@ -357,7 +373,10 @@ export default function App() {
 
       {/* 1. Barra Superior do Navegador Chrome Kids (Guias + Ações Escolares) */}
       <header className="bg-slate-200/95 pt-2 px-2 sm:px-3 flex items-end justify-between gap-2 border-b border-slate-300/80 select-none shrink-0">
-        <div className="flex items-end gap-1.5 min-w-0 flex-1 overflow-x-auto no-scrollbar">
+        <div
+          data-tour="tabs"
+          className="flex items-end gap-1.5 min-w-0 flex-1 overflow-x-auto no-scrollbar"
+        >
           {/* Marca Simplificada */}
           <div className="hidden sm:flex items-center gap-2 px-2.5 pb-2 shrink-0">
             <div className="w-6 h-6 rounded-full bg-blue-700 flex items-center justify-center text-white">
@@ -604,6 +623,7 @@ export default function App() {
             onGoBack={handleGoBack}
             canGoBack={canGoBack}
             onCompleteStep={completeStep}
+            onOpenTour={() => setTourOpen(true)}
           />
         </main>
 
@@ -694,11 +714,12 @@ export default function App() {
         </div>
       )}
 
-      {/* Tour Guiado no primeiro acesso */}
+      {/* Tour Guiado e Desafio de Segurança no primeiro acesso */}
       <GuidedTour
         isOpen={tourOpen}
         onComplete={handleCompleteTour}
         onStepChange={() => playTone('click', muted)}
+        onCorrectAnswer={() => playTone('step', muted)}
       />
 
       {/* Modal do Professor / Responsável (LGPD & Segurança Escolar) */}

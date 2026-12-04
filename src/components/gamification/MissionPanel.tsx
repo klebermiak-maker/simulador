@@ -1,18 +1,15 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Award,
   CheckCircle2,
   Circle,
-  Compass,
-  Droplets,
-  Leaf,
-  ShieldCheck,
   Sparkles,
   Star,
   X,
 } from 'lucide-react';
 import { MISSIONS_DATA } from '../../data/safeFilter';
 import { MissionDefinition } from '../../types/browser';
+import { MissionJourneyMap } from './MissionJourneyMap';
 
 interface MissionPanelProps {
   completedStepIds: string[];
@@ -33,6 +30,8 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
 }) => {
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
   const [quizFeedback, setQuizFeedback] = useState<Record<string, 'correct' | 'wrong'>>({});
+  const [activeMissionId, setActiveMissionId] = useState<string | null>(null);
+  const missionRefs = useRef<Record<string, HTMLElement | null>>({});
 
   const level = Math.floor(stars / 40) + 1;
   const levelName =
@@ -44,12 +43,12 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
           ? 'Detetive Digital'
           : 'Explorador Iniciante';
 
-  const renderBadgeIcon = (icon: MissionDefinition['badgeIcon'], unlocked: boolean) => {
-    const colorClass = unlocked ? 'text-amber-600' : 'text-slate-400';
-    if (icon === 'planet') return <Compass className={`w-5 h-5 ${colorClass}`} />;
-    if (icon === 'droplet') return <Droplets className={`w-5 h-5 ${colorClass}`} />;
-    if (icon === 'shield') return <ShieldCheck className={`w-5 h-5 ${colorClass}`} />;
-    return <Leaf className={`w-5 h-5 ${colorClass}`} />;
+  const handleSelectMissionNode = (missionId: string) => {
+    setActiveMissionId(missionId);
+    const cardEl = missionRefs.current[missionId];
+    if (cardEl) {
+      cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
   };
 
   const handleSubmitQuiz = (mission: MissionDefinition) => {
@@ -92,49 +91,20 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
         </div>
       </div>
 
-      {/* Medalhas Conquistadas */}
-      <div className="p-4 border-b border-slate-200 bg-slate-50/70">
-        <div className="flex items-center justify-between text-xs font-semibold text-slate-700 mb-2.5">
-          <span>Medalhas Escolares</span>
-          <span className="font-mono tabular-nums">
-            {completedMissionIds.length}/{MISSIONS_DATA.length}
-          </span>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          {MISSIONS_DATA.map((m) => {
-            const unlocked = completedMissionIds.includes(m.id);
-            return (
-              <div
-                key={m.id}
-                className={`flex items-center gap-2 p-2 rounded-lg border text-left transition-colors ${
-                  unlocked
-                    ? 'bg-amber-50/80 border-amber-200 text-slate-900'
-                    : 'bg-white border-slate-200 text-slate-500'
-                }`}
-              >
-                <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                    unlocked ? 'bg-amber-100' : 'bg-slate-100'
-                  }`}
-                >
-                  {renderBadgeIcon(m.badgeIcon, unlocked)}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold truncate">{m.badgeName}</p>
-                  <p className="text-[11px] text-slate-500 truncate">
-                    {unlocked ? 'Conquistada' : 'Bloqueada'}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      {/* Mapa de Missões com Ícones Conectados */}
+      <MissionJourneyMap
+        missions={MISSIONS_DATA}
+        completedStepIds={completedStepIds}
+        completedMissionIds={completedMissionIds}
+        activeMissionId={activeMissionId}
+        onSelectMission={handleSelectMissionNode}
+      />
 
       {/* Lista de Missões */}
       <div className="flex-1 overflow-y-auto p-4 space-y-5">
         {MISSIONS_DATA.map((mission) => {
           const isCompleted = completedMissionIds.includes(mission.id);
+          const isFocused = activeMissionId === mission.id;
           const preQuizSteps = mission.steps.slice(0, 2);
           const readyForQuiz = preQuizSteps.every((s) => completedStepIds.includes(s.id));
           const feedback = quizFeedback[mission.id];
@@ -142,8 +112,15 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
           return (
             <section
               key={mission.id}
+              ref={(el) => {
+                missionRefs.current[mission.id] = el;
+              }}
               className={`rounded-xl border p-4 transition-colors ${
-                isCompleted ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200 bg-white'
+                isCompleted
+                  ? 'border-emerald-200 bg-emerald-50/40'
+                  : isFocused
+                    ? 'border-blue-500 bg-blue-50/30 ring-2 ring-blue-100'
+                    : 'border-slate-200 bg-white'
               }`}
             >
               <div className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
