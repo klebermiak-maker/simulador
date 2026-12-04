@@ -27,7 +27,6 @@ interface BrowserViewportContentProps {
   onGoBack: () => void;
   canGoBack: boolean;
   onCompleteStep: (stepId: string) => void;
-  onOpenTour: () => void;
 }
 
 const BIOME_CARDS = [
@@ -74,7 +73,6 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
   onGoBack,
   canGoBack,
   onCompleteStep,
-  onOpenTour,
 }) => {
   const [homeQuery, setHomeQuery] = useState('');
   const [inspectedPlanets, setInspectedPlanets] = useState<PlanetKey[]>([]);
@@ -144,13 +142,6 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
                 className="min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-medium transition-colors whitespace-nowrap shrink-0"
               >
                 Testar bloqueio de link suspeito
-              </button>
-              <button
-                type="button"
-                onClick={onOpenTour}
-                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 font-semibold transition-colors whitespace-nowrap shrink-0"
-              >
-                Como funciona o navegador?
               </button>
             </div>
           </div>

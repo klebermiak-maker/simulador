@@ -22,7 +22,6 @@ import {
 import { BrowserViewportContent } from './components/chrome/BrowserViewportContent';
 import { AvatarId, getStudentAvatar } from './components/gamification/avatars';
 import { MissionPanel } from './components/gamification/MissionPanel';
-import { GuidedTour, TOUR_STORAGE_KEY } from './components/onboarding/GuidedTour';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { TeacherSafetyModal } from './components/teacher/TeacherSafetyModal';
 import {
@@ -111,13 +110,6 @@ export default function App() {
   const [missionsOpenDesktop, setMissionsOpenDesktop] = useState(true);
   const [missionsOpenMobile, setMissionsOpenMobile] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [tourOpen, setTourOpen] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(TOUR_STORAGE_KEY) !== 'true';
-    } catch {
-      return true;
-    }
-  });
 
   // Garante activeTabId válido na inicialização
   const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
@@ -334,32 +326,6 @@ export default function App() {
     );
   };
 
-  const handleCompleteTour = useCallback(
-    (earnedStars: number) => {
-      setTourOpen(false);
-      playTone('badge', muted);
-      let firstCompletion = false;
-      try {
-        firstCompletion = localStorage.getItem(TOUR_STORAGE_KEY) !== 'true';
-        localStorage.setItem(TOUR_STORAGE_KEY, 'true');
-      } catch {
-        firstCompletion = true;
-      }
-      if (firstCompletion && earnedStars > 0) {
-        setProgress((prev) => ({
-          ...prev,
-          stars: prev.stars + earnedStars,
-        }));
-        setToastMessage(
-          `Parabéns! Você aprendeu como o navegador funciona e ganhou +${earnedStars} estrelas!`
-        );
-      } else {
-        setToastMessage('Revisão concluída! Boa exploração no Chrome Kids.');
-      }
-    },
-    [muted]
-  );
-
   const handleSelectAvatar = useCallback(
     (nextAvatarId: AvatarId) => {
       playTone('click', muted);
@@ -385,12 +351,6 @@ export default function App() {
     setTabs([freshTab]);
     setActiveTabId(freshTab.id);
     setTeacherModalOpen(false);
-    try {
-      localStorage.removeItem(TOUR_STORAGE_KEY);
-    } catch {
-      // Silencioso
-    }
-    setTourOpen(true);
     setToastMessage('Sessão escolar reiniciada com segurança.');
   };
 
@@ -654,7 +614,6 @@ export default function App() {
             onGoBack={handleGoBack}
             canGoBack={canGoBack}
             onCompleteStep={completeStep}
-            onOpenTour={() => setTourOpen(true)}
           />
         </main>
 
@@ -748,14 +707,6 @@ export default function App() {
           <span className="truncate">{toastMessage}</span>
         </div>
       )}
-
-      {/* Tour Guiado e Desafio de Segurança no primeiro acesso */}
-      <GuidedTour
-        isOpen={tourOpen}
-        onComplete={handleCompleteTour}
-        onStepChange={() => playTone('click', muted)}
-        onCorrectAnswer={() => playTone('step', muted)}
-      />
 
       {/* Modal do Professor / Responsável (LGPD & Segurança Escolar) */}
       <TeacherSafetyModal
