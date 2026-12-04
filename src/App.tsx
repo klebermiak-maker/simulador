@@ -1,0 +1,717 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Award,
+  BookOpen,
+  Compass,
+  Droplets,
+  Home,
+  Leaf,
+  Lock,
+  Plus,
+  RotateCw,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
+  Star,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import { BrowserViewportContent } from './components/chrome/BrowserViewportContent';
+import { MissionPanel } from './components/gamification/MissionPanel';
+import { GuidedTour, TOUR_STORAGE_KEY } from './components/onboarding/GuidedTour';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { TeacherSafetyModal } from './components/teacher/TeacherSafetyModal';
+import {
+  EDUCATIONAL_SITES,
+  maskPatternForLog,
+  resolveNavigationInput,
+} from './data/safeFilter';
+import {
+  BlockLogEntry,
+  BrowserTab,
+  FilterStrictness,
+  MissionDefinition,
+} from './types/browser';
+import { playTone } from './utils/soundEffects';
+
+const STORAGE_KEY = 'chrome_kids_escola_progress_v1';
+
+interface SavedProgress {
+  stars: number;
+  completedStepIds: string[];
+  completedMissionIds: string[];
+}
+
+function createInitialTab(): BrowserTab {
+  return {
+    id: `tab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title: 'Nova Guia Segura',
+    url: 'chrome://nova-guia',
+    siteId: 'nova-guia',
+    history: [
+      {
+        url: 'chrome://nova-guia',
+        siteId: 'nova-guia',
+        title: 'Nova Guia Segura',
+      },
+    ],
+    historyIndex: 0,
+  };
+}
+
+export default function App() {
+  const [tabs, setTabs] = useState<BrowserTab[]>(() => [createInitialTab()]);
+  const [activeTabId, setActiveTabId] = useState<string>(() => '');
+  const [omniboxValue, setOmniboxValue] = useState('chrome://nova-guia');
+  const [muted, setMuted] = useState(false);
+
+  // Configurações do Professor & Filtro SafeSearch
+  const [strictness, setStrictness] = useState<FilterStrictness>('estrito');
+  const [allowedDomains, setAllowedDomains] = useState<string[]>(() =>
+    EDUCATIONAL_SITES.map((s) => s.domain)
+  );
+  const [blockLogs, setBlockLogs] = useState<BlockLogEntry[]>([]);
+  const [teacherModalOpen, setTeacherModalOpen] = useState(false);
+
+  // Gamificação Pedagógica (zero PII, local ao dispositivo escolar)
+  const [progress, setProgress] = useState<SavedProgress>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as SavedProgress;
+        if (
+          typeof parsed.stars === 'number' &&
+          Array.isArray(parsed.completedStepIds) &&
+          Array.isArray(parsed.completedMissionIds)
+        ) {
+          return parsed;
+        }
+      }
+    } catch {
+      // Ignora erro de armazenamento local
+    }
+    return { stars: 0, completedStepIds: [], completedMissionIds: [] };
+  });
+
+  const [missionsOpenDesktop, setMissionsOpenDesktop] = useState(true);
+  const [missionsOpenMobile, setMissionsOpenMobile] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [tourOpen, setTourOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(TOUR_STORAGE_KEY) !== 'true';
+    } catch {
+      return true;
+    }
+  });
+
+  // Garante activeTabId válido na inicialização
+  const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
+
+  useEffect(() => {
+    if (!activeTabId && tabs[0]) {
+      setActiveTabId(tabs[0].id);
+    }
+  }, [activeTabId, tabs]);
+
+  useEffect(() => {
+    if (activeTab) {
+      setOmniboxValue(activeTab.url);
+    }
+  }, [activeTab?.id, activeTab?.url]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+    } catch {
+      // Silencioso se localStorage estiver bloqueado
+    }
+  }, [progress]);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = window.setTimeout(() => setToastMessage(null), 3400);
+    return () => window.clearTimeout(timer);
+  }, [toastMessage]);
+
+  const completeStep = useCallback(
+    (stepId: string) => {
+      setProgress((prev) => {
+        if (prev.completedStepIds.includes(stepId)) return prev;
+        playTone('step', muted);
+        return {
+          ...prev,
+          stars: prev.stars + 5,
+          completedStepIds: [...prev.completedStepIds, stepId],
+        };
+      });
+    },
+    [muted]
+  );
+
+  const handleCompleteQuiz = useCallback(
+    (mission: MissionDefinition) => {
+      setProgress((prev) => {
+        if (prev.completedMissionIds.includes(mission.id)) return prev;
+        playTone('badge', muted);
+        const quizStepId = mission.steps[2]?.id;
+        const nextSteps =
+          quizStepId && !prev.completedStepIds.includes(quizStepId)
+            ? [...prev.completedStepIds, quizStepId]
+            : prev.completedStepIds;
+
+        setToastMessage(
+          `Medalha "${mission.badgeName}" conquistada! +${mission.starsReward} estrelas`
+        );
+
+        return {
+          stars: prev.stars + mission.starsReward,
+          completedStepIds: nextSteps,
+          completedMissionIds: [...prev.completedMissionIds, mission.id],
+        };
+      });
+    },
+    [muted]
+  );
+
+  const navigateActiveTab = useCallback(
+    (rawInput: string) => {
+      const resolution = resolveNavigationInput(rawInput, strictness, allowedDomains);
+
+      if (resolution.siteId === 'bloqueado' && resolution.blockedDetails) {
+        playTone('block', muted);
+        const now = new Date();
+        const timeStr = now.toLocaleTimeString('pt-BR', {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+        setBlockLogs((prev) => [
+          {
+            id: `blk-${Date.now()}`,
+            timestamp: timeStr,
+            category: resolution.blockedDetails!.category,
+            reasonTitle: resolution.blockedDetails!.reasonTitle,
+            maskedPattern: maskPatternForLog(rawInput),
+          },
+          ...prev.slice(0, 19),
+        ]);
+      } else {
+        playTone('click', muted);
+      }
+
+      if (resolution.siteId === 'seguranca-digital') {
+        completeStep('visit-safety');
+      }
+      if (resolution.siteId === 'sistema-solar') {
+        completeStep('visit-solar');
+      }
+      if (resolution.siteId === 'ciclo-agua') {
+        completeStep('visit-water');
+      }
+      if (resolution.siteId === 'planta-3d') {
+        completeStep('visit-plant');
+      }
+
+      setTabs((prev) =>
+        prev.map((tab) => {
+          if (tab.id !== activeTab.id) return tab;
+          const slicedHistory = tab.history.slice(0, tab.historyIndex + 1);
+          const nextEntry = {
+            url: resolution.url,
+            siteId: resolution.siteId,
+            title: resolution.title,
+            query: resolution.searchQuery,
+            blocked: resolution.blockedDetails,
+          };
+          return {
+            ...tab,
+            title: resolution.title,
+            url: resolution.url,
+            siteId: resolution.siteId,
+            searchQuery: resolution.searchQuery,
+            blockedDetails: resolution.blockedDetails,
+            history: [...slicedHistory, nextEntry],
+            historyIndex: slicedHistory.length,
+          };
+        })
+      );
+      setOmniboxValue(resolution.url);
+    },
+    [activeTab.id, allowedDomains, completeStep, muted, strictness]
+  );
+
+  const handleGoBack = () => {
+    if (!activeTab || activeTab.historyIndex <= 0) return;
+    playTone('click', muted);
+    const nextIdx = activeTab.historyIndex - 1;
+    const entry = activeTab.history[nextIdx];
+    setTabs((prev) =>
+      prev.map((t) =>
+        t.id === activeTab.id
+          ? {
+              ...t,
+              historyIndex: nextIdx,
+              url: entry.url,
+              siteId: entry.siteId,
+              title: entry.title,
+              searchQuery: entry.query,
+              blockedDetails: entry.blocked,
+            }
+          : t
+      )
+    );
+  };
+
+  const handleGoForward = () => {
+    if (!activeTab || activeTab.historyIndex >= activeTab.history.length - 1) return;
+    playTone('click', muted);
+    const nextIdx = activeTab.historyIndex + 1;
+    const entry = activeTab.history[nextIdx];
+    setTabs((prev) =>
+      prev.map((t) =>
+        t.id === activeTab.id
+          ? {
+              ...t,
+              historyIndex: nextIdx,
+              url: entry.url,
+              siteId: entry.siteId,
+              title: entry.title,
+              searchQuery: entry.query,
+              blockedDetails: entry.blocked,
+            }
+          : t
+      )
+    );
+  };
+
+  const handleNewTab = () => {
+    if (tabs.length >= 4) {
+      setToastMessage('Limite de 4 guias abertas para manter a tela organizada.');
+      return;
+    }
+    playTone('click', muted);
+    const newTab = createInitialTab();
+    setTabs((prev) => [...prev, newTab]);
+    setActiveTabId(newTab.id);
+  };
+
+  const handleCloseTab = (tabId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (tabs.length <= 1) return;
+    playTone('click', muted);
+    const idx = tabs.findIndex((t) => t.id === tabId);
+    const remaining = tabs.filter((t) => t.id !== tabId);
+    setTabs(remaining);
+    if (activeTab.id === tabId) {
+      const fallback = remaining[Math.max(0, idx - 1)] || remaining[0];
+      setActiveTabId(fallback.id);
+    }
+  };
+
+  const handleOmniboxSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    navigateActiveTab(omniboxValue);
+  };
+
+  const handleToggleDomain = (domain: string) => {
+    setAllowedDomains((prev) =>
+      prev.includes(domain) ? prev.filter((d) => d !== domain) : [...prev, domain]
+    );
+  };
+
+  const handleCompleteTour = useCallback(() => {
+    setTourOpen(false);
+    playTone('step', muted);
+    try {
+      localStorage.setItem(TOUR_STORAGE_KEY, 'true');
+    } catch {
+      // Silencioso se localStorage estiver bloqueado
+    }
+  }, [muted]);
+
+  const handleResetSession = () => {
+    setProgress({ stars: 0, completedStepIds: [], completedMissionIds: [] });
+    setBlockLogs([]);
+    const freshTab = createInitialTab();
+    setTabs([freshTab]);
+    setActiveTabId(freshTab.id);
+    setTeacherModalOpen(false);
+    try {
+      localStorage.removeItem(TOUR_STORAGE_KEY);
+    } catch {
+      // Silencioso
+    }
+    setTourOpen(true);
+    setToastMessage('Sessão escolar reiniciada com segurança.');
+  };
+
+  const canGoBack = activeTab.historyIndex > 0;
+  const canGoForward = activeTab.historyIndex < activeTab.history.length - 1;
+  const isBlocked = activeTab.siteId === 'bloqueado';
+
+  return (
+    <div className="h-screen w-screen flex flex-col bg-slate-200 text-slate-900 overflow-hidden">
+      <OfflineIndicator />
+
+      {/* 1. Barra Superior do Navegador Chrome Kids (Guias + Ações Escolares) */}
+      <header className="bg-slate-200/95 pt-2 px-2 sm:px-3 flex items-end justify-between gap-2 border-b border-slate-300/80 select-none shrink-0">
+        <div className="flex items-end gap-1.5 min-w-0 flex-1 overflow-x-auto no-scrollbar">
+          {/* Marca Simplificada */}
+          <div className="hidden sm:flex items-center gap-2 px-2.5 pb-2 shrink-0">
+            <div className="w-6 h-6 rounded-full bg-blue-700 flex items-center justify-center text-white">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+            <span className="font-display text-sm font-bold text-slate-800 whitespace-nowrap">
+              Chrome Kids
+            </span>
+          </div>
+
+          {/* Guias do Navegador */}
+          {tabs.map((tab) => {
+            const isActive = tab.id === activeTab.id;
+            return (
+              <div
+                key={tab.id}
+                role="tab"
+                aria-selected={isActive}
+                tabIndex={0}
+                onClick={() => {
+                  playTone('click', muted);
+                  setActiveTabId(tab.id);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    setActiveTabId(tab.id);
+                  }
+                }}
+                className={`group flex items-center justify-between gap-2 min-w-[116px] max-w-[190px] min-h-[40px] px-3 py-1.5 rounded-t-xl text-xs font-semibold cursor-pointer transition-colors shrink-0 ${
+                  isActive
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'bg-slate-300/60 text-slate-700 hover:bg-slate-300'
+                }`}
+              >
+                <span className="truncate">{tab.title}</span>
+                {tabs.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={(e) => handleCloseTab(tab.id, e)}
+                    aria-label={`Fechar guia ${tab.title}`}
+                    className="w-6 h-6 rounded-md inline-flex items-center justify-center text-slate-500 hover:bg-slate-200 hover:text-slate-900 shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={handleNewTab}
+            aria-label="Abrir nova guia segura"
+            className="min-h-[40px] min-w-[40px] mb-0.5 inline-flex items-center justify-center rounded-lg text-slate-700 hover:bg-slate-300/70 transition-colors shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Controles Pedagógicos e PWA */}
+        <div className="flex items-center gap-1.5 pb-1.5 shrink-0">
+          <PWAInstallButton />
+
+          <button
+            type="button"
+            onClick={() => setMuted((m) => !m)}
+            aria-label={muted ? 'Ativar sons educativos' : 'Silenciar sons'}
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg bg-white/80 border border-slate-300 text-slate-700 hover:bg-white transition-colors shrink-0"
+          >
+            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            data-tour="missions-trigger"
+            onClick={() => {
+              if (window.innerWidth < 1024) {
+                setMissionsOpenMobile((v) => !v);
+              } else {
+                setMissionsOpenDesktop((v) => !v);
+              }
+            }}
+            className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-amber-100 border border-amber-300 px-3 py-1.5 text-xs font-bold text-amber-950 hover:bg-amber-200 transition-colors whitespace-nowrap shrink-0"
+          >
+            <Star className="w-3.5 h-3.5 text-amber-600 fill-amber-500" />
+            <span className="font-mono tabular-nums">{progress.stars}</span>
+            <span aria-hidden="true">·</span>
+            <span>Missões</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTeacherModalOpen(true)}
+            className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+          >
+            <Shield className="w-3.5 h-3.5 text-sky-300" />
+            <span className="hidden md:inline">Modo Professor</span>
+            <span className="md:hidden">Escudo</span>
+          </button>
+        </div>
+      </header>
+
+      {/* 2. Barra de Navegação e Omnibox Simplificada */}
+      <div className="bg-white border-b border-slate-200 px-2.5 sm:px-4 py-2 flex items-center gap-2 shrink-0">
+        <div data-tour="nav-buttons" className="hidden sm:flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={handleGoBack}
+            disabled={!canGoBack}
+            aria-label="Voltar página"
+            className="min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:hover:bg-transparent transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={handleGoForward}
+            disabled={!canGoForward}
+            aria-label="Avançar página"
+            className="min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:hover:bg-transparent transition-colors"
+          >
+            <ArrowRight className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateActiveTab(activeTab.url)}
+            aria-label="Recarregar página"
+            className="min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 transition-colors"
+          >
+            <RotateCw className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateActiveTab('chrome://nova-guia')}
+            aria-label="Página inicial segura"
+            className="min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 transition-colors"
+          >
+            <Home className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Omnibox / Barra de Endereços e Busca Segura */}
+        <form data-tour="omnibox" onSubmit={handleOmniboxSubmit} className="flex-1 min-w-0 flex items-center gap-2">
+          <div
+            className={`flex-1 min-w-0 flex items-center gap-2 rounded-full border px-3.5 min-h-[44px] transition-colors ${
+              isBlocked
+                ? 'bg-rose-50 border-rose-300'
+                : 'bg-slate-100 border-slate-200 focus-within:bg-white focus-within:border-blue-600'
+            }`}
+          >
+            {isBlocked ? (
+              <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
+            ) : (
+              <Lock className="w-4 h-4 text-emerald-700 shrink-0" />
+            )}
+
+            <input
+              type="text"
+              value={omniboxValue}
+              onChange={(e) => setOmniboxValue(e.target.value)}
+              onFocus={(e) => e.target.select()}
+              aria-label="Endereço do site ou busca segura"
+              placeholder="Digite um tema de ciências ou endereço seguro..."
+              className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm font-mono text-slate-900 focus:outline-none"
+            />
+
+            <span className="hidden md:inline-flex items-center gap-1 text-[11px] font-sans font-semibold text-emerald-800 shrink-0">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Busca Segura
+            </span>
+          </div>
+
+          <button
+            type="submit"
+            className="min-h-[44px] px-4 rounded-full bg-blue-700 text-white text-xs font-semibold hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0"
+          >
+            Ir
+          </button>
+        </form>
+      </div>
+
+      {/* 3. Barra de Favoritos Educativos */}
+      <nav
+        data-tour="bookmarks"
+        aria-label="Favoritos da escola"
+        className="bg-white border-b border-slate-200 px-3 sm:px-4 py-1.5 flex items-center gap-1.5 overflow-x-auto shrink-0"
+      >
+        {[
+          {
+            label: 'Sistema Solar 3D',
+            url: 'https://ciencias.escola/sistema-solar',
+            icon: Compass,
+          },
+          {
+            label: 'Ciclo da Água 3D',
+            url: 'https://agua.escola/ciclo-3d',
+            icon: Droplets,
+          },
+          {
+            label: 'Plantas & Luz 3D',
+            url: 'https://botanica.escola/planta-3d',
+            icon: Leaf,
+          },
+          {
+            label: 'Biomas do Brasil',
+            url: 'https://enciclopedia.escola/biomas',
+            icon: BookOpen,
+          },
+          {
+            label: 'Detetive Digital',
+            url: 'https://seguranca.escola/dicas',
+            icon: ShieldCheck,
+          },
+        ].map((bm) => {
+          const Icon = bm.icon;
+          const active = activeTab.url === bm.url;
+          return (
+            <button
+              key={bm.url}
+              type="button"
+              onClick={() => navigateActiveTab(bm.url)}
+              className={`min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                active
+                  ? 'bg-blue-50 text-blue-800 font-semibold'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5 shrink-0" />
+              {bm.label}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* 4. Área Principal do Navegador + Painel Lateral de Missões */}
+      <div className="flex-1 min-h-0 flex overflow-hidden relative">
+        <main className="flex-1 overflow-y-auto bg-slate-50 pb-16 sm:pb-6">
+          <BrowserViewportContent
+            siteId={activeTab.siteId}
+            searchQuery={activeTab.searchQuery}
+            blockedDetails={activeTab.blockedDetails}
+            allowedDomains={allowedDomains}
+            onNavigate={navigateActiveTab}
+            onGoBack={handleGoBack}
+            canGoBack={canGoBack}
+            onCompleteStep={completeStep}
+          />
+        </main>
+
+        {/* Painel de Missões Desktop */}
+        {missionsOpenDesktop && (
+          <div className="hidden lg:block w-88 xl:w-96 h-full shrink-0">
+            <MissionPanel
+              completedStepIds={progress.completedStepIds}
+              completedMissionIds={progress.completedMissionIds}
+              stars={progress.stars}
+              onNavigateToUrl={navigateActiveTab}
+              onCompleteQuiz={handleCompleteQuiz}
+            />
+          </div>
+        )}
+
+        {/* Drawer Mobile / Tablet de Missões */}
+        {missionsOpenMobile && (
+          <div className="fixed inset-0 z-40 lg:hidden flex justify-end bg-slate-900/50">
+            <div className="w-full max-w-md h-full bg-white shadow-2xl">
+              <MissionPanel
+                completedStepIds={progress.completedStepIds}
+                completedMissionIds={progress.completedMissionIds}
+                stars={progress.stars}
+                onNavigateToUrl={navigateActiveTab}
+                onCompleteQuiz={handleCompleteQuiz}
+                onCloseMobile={() => setMissionsOpenMobile(false)}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 5. Barra Mobile na Zona do Polegar (<= 15% altura) */}
+      <div
+        data-tour="mobile-nav"
+        className="sm:hidden fixed bottom-0 left-0 right-0 z-30 h-14 bg-white border-t border-slate-200 grid grid-cols-4 items-center px-2"
+      >
+        <button
+          type="button"
+          onClick={() => navigateActiveTab('chrome://nova-guia')}
+          className="min-h-[44px] flex flex-col items-center justify-center text-slate-700 hover:text-blue-700"
+        >
+          <Home className="w-5 h-5" />
+          <span className="text-[10px] font-semibold mt-0.5">Início</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleGoBack}
+          disabled={!canGoBack}
+          className="min-h-[44px] flex flex-col items-center justify-center text-slate-700 disabled:opacity-35"
+        >
+          <ArrowLeft className="w-5 h-5" />
+          <span className="text-[10px] font-semibold mt-0.5">Voltar</span>
+        </button>
+
+        <button
+          type="button"
+          data-tour="mobile-missions"
+          onClick={() => setMissionsOpenMobile(true)}
+          className="min-h-[44px] flex flex-col items-center justify-center text-amber-800"
+        >
+          <Award className="w-5 h-5" />
+          <span className="text-[10px] font-semibold mt-0.5 tabular-nums">
+            Missões ({progress.stars})
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setTeacherModalOpen(true)}
+          className="min-h-[44px] flex flex-col items-center justify-center text-slate-700"
+        >
+          <Shield className="w-5 h-5" />
+          <span className="text-[10px] font-semibold mt-0.5">Escudo</span>
+        </button>
+      </div>
+
+      {/* Notificação discreta de recompensa */}
+      {toastMessage && (
+        <div
+          role="status"
+          className="fixed bottom-16 sm:bottom-5 left-1/2 -translate-x-1/2 z-50 rounded-xl bg-slate-900 text-white px-4 py-2.5 text-xs sm:text-sm font-semibold shadow-xl flex items-center gap-2 border border-slate-700 max-w-[92vw]"
+        >
+          <Award className="w-4 h-4 text-amber-400 shrink-0" />
+          <span className="truncate">{toastMessage}</span>
+        </div>
+      )}
+
+      {/* Tour Guiado no primeiro acesso */}
+      <GuidedTour
+        isOpen={tourOpen}
+        onComplete={handleCompleteTour}
+        onStepChange={() => playTone('click', muted)}
+      />
+
+      {/* Modal do Professor / Responsável (LGPD & Segurança Escolar) */}
+      <TeacherSafetyModal
+        isOpen={teacherModalOpen}
+        onClose={() => setTeacherModalOpen(false)}
+        strictness={strictness}
+        onChangeStrictness={setStrictness}
+        allowedDomains={allowedDomains}
+        onToggleDomain={handleToggleDomain}
+        blockLogs={blockLogs}
+        onResetSession={handleResetSession}
+      />
+    </div>
+  );
+}

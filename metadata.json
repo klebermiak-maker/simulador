@@ -1,0 +1,6 @@
+{
+  "name": "Chrome Kids Escola",
+  "description": "Simulador educativo interativo do navegador Google Chrome para crianças do Ensino Fundamental 1, com Busca Segura, bloqueio de conteúdo impróprio, missões gamificadas de ciências em 3D e proteção de dados escolares.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
