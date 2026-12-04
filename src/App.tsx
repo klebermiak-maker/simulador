@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -19,14 +19,17 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { BrowserLoadingSkeleton } from './components/chrome/BrowserLoadingSkeleton';
 import { BrowserViewportContent } from './components/chrome/BrowserViewportContent';
 import { AvatarId, getStudentAvatar } from './components/gamification/avatars';
+import { MissionCelebration } from './components/gamification/MissionCelebration';
 import { MissionPanel } from './components/gamification/MissionPanel';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { TeacherSafetyModal } from './components/teacher/TeacherSafetyModal';
 import {
   EDUCATIONAL_SITES,
   maskPatternForLog,
+  MISSIONS_DATA,
   resolveNavigationInput,
 } from './data/safeFilter';
 import {
@@ -110,6 +113,28 @@ export default function App() {
   const [missionsOpenDesktop, setMissionsOpenDesktop] = useState(true);
   const [missionsOpenMobile, setMissionsOpenMobile] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [celebratingMission, setCelebratingMission] = useState<MissionDefinition | null>(null);
+  const [isPageLoading, setIsPageLoading] = useState(false);
+  const loadTimerRef = useRef<number | null>(null);
+
+  const triggerPageLoad = useCallback((durationMs = 380) => {
+    if (loadTimerRef.current !== null) {
+      window.clearTimeout(loadTimerRef.current);
+    }
+    setIsPageLoading(true);
+    loadTimerRef.current = window.setTimeout(() => {
+      setIsPageLoading(false);
+      loadTimerRef.current = null;
+    }, durationMs);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (loadTimerRef.current !== null) {
+        window.clearTimeout(loadTimerRef.current);
+      }
+    };
+  }, []);
 
   // Garante activeTabId válido na inicialização
   const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
@@ -166,9 +191,7 @@ export default function App() {
             ? [...prev.completedStepIds, quizStepId]
             : prev.completedStepIds;
 
-        setToastMessage(
-          `Medalha "${mission.badgeName}" conquistada! +${mission.starsReward} estrelas`
-        );
+        setCelebratingMission(mission);
 
         return {
           ...prev,
@@ -243,8 +266,9 @@ export default function App() {
         })
       );
       setOmniboxValue(resolution.url);
+      triggerPageLoad(resolution.siteId === 'bloqueado' ? 240 : 380);
     },
-    [activeTab.id, allowedDomains, completeStep, muted, strictness]
+    [activeTab.id, allowedDomains, completeStep, muted, strictness, triggerPageLoad]
   );
 
   const handleGoBack = () => {
@@ -267,6 +291,7 @@ export default function App() {
           : t
       )
     );
+    triggerPageLoad(260);
   };
 
   const handleGoForward = () => {
@@ -289,6 +314,7 @@ export default function App() {
           : t
       )
     );
+    triggerPageLoad(260);
   };
 
   const handleNewTab = () => {
@@ -497,7 +523,7 @@ export default function App() {
             aria-label="Recarregar página"
             className="min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 transition-colors"
           >
-            <RotateCw className="w-4 h-4" />
+            <RotateCw className={`w-4 h-4 ${isPageLoading ? 'animate-spin text-blue-700' : ''}`} />
           </button>
           <button
             type="button"
@@ -605,16 +631,20 @@ export default function App() {
       {/* 4. Área Principal do Navegador + Painel Lateral de Missões */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
         <main className="flex-1 overflow-y-auto bg-slate-50 pb-16 sm:pb-6">
-          <BrowserViewportContent
-            siteId={activeTab.siteId}
-            searchQuery={activeTab.searchQuery}
-            blockedDetails={activeTab.blockedDetails}
-            allowedDomains={allowedDomains}
-            onNavigate={navigateActiveTab}
-            onGoBack={handleGoBack}
-            canGoBack={canGoBack}
-            onCompleteStep={completeStep}
-          />
+          {isPageLoading ? (
+            <BrowserLoadingSkeleton targetSiteId={activeTab.siteId} />
+          ) : (
+            <BrowserViewportContent
+              siteId={activeTab.siteId}
+              searchQuery={activeTab.searchQuery}
+              blockedDetails={activeTab.blockedDetails}
+              allowedDomains={allowedDomains}
+              onNavigate={navigateActiveTab}
+              onGoBack={handleGoBack}
+              canGoBack={canGoBack}
+              onCompleteStep={completeStep}
+            />
+          )}
         </main>
 
         {/* Painel de Missões Desktop */}
@@ -707,6 +737,14 @@ export default function App() {
           <span className="truncate">{toastMessage}</span>
         </div>
       )}
+
+      {/* Celebração com confete ao concluir missão */}
+      <MissionCelebration
+        mission={celebratingMission}
+        avatarId={progress.avatarId}
+        allMissionsCompleted={progress.completedMissionIds.length >= MISSIONS_DATA.length}
+        onDismiss={() => setCelebratingMission(null)}
+      />
 
       {/* Modal do Professor / Responsável (LGPD & Segurança Escolar) */}
       <TeacherSafetyModal
