@@ -5,6 +5,7 @@ import {
   Boxes,
   Calculator,
   Compass,
+  Cpu,
   Droplets,
   ExternalLink,
   Globe,
@@ -16,8 +17,19 @@ import {
   ShieldCheck,
   Trees,
 } from 'lucide-react';
-import { EDUCATIONAL_SITES, searchEducationalSites } from '../../data/safeFilter';
-import { BlockedDetails, SiteId } from '../../types/browser';
+import { COMPUTING_MISSIONS } from '../../data/computingCurriculum';
+import {
+  EDUCATIONAL_SITES,
+  SEARCH_SUGGESTIONS,
+  searchEducationalSites,
+} from '../../data/safeFilter';
+import {
+  BlockedDetails,
+  ComputingMission,
+  MissionDefinition,
+  SiteId,
+} from '../../types/browser';
+import { ComputingTrackHub } from '../computing/ComputingTrackHub';
 import { MathLabInteractive } from '../math/MathLabInteractive';
 import { ContinentKey, EarthGlobe3D } from '../three/EarthGlobe3D';
 import { GeographyLandforms3D, LandformFocus } from '../three/GeographyLandforms3D';
@@ -25,6 +37,14 @@ import { GeometrySolids3D, SolidKey } from '../three/GeometrySolids3D';
 import { PlantLab3D } from '../three/PlantLab3D';
 import { PlanetKey, SolarSystem3D } from '../three/SolarSystem3D';
 import { WaterCycle3D } from '../three/WaterCycle3D';
+import {
+  EarthGlobe2D,
+  GeographyLandforms2D,
+  GeometrySolids2D,
+  PlantLab2D,
+  SolarSystem2D,
+  WaterCycle2D,
+} from '../twoD/Labs2DFallback';
 import { ExperienceViewportShell } from './ExperienceViewportShell';
 
 interface BrowserViewportContentProps {
@@ -36,6 +56,14 @@ interface BrowserViewportContentProps {
   onGoBack: () => void;
   canGoBack: boolean;
   onCompleteStep: (stepId: string) => void;
+  onCompleteClassicMission: (mission: MissionDefinition) => void;
+  completedClassicMissionIds: string[];
+  completedComputingIds: string[];
+  startedComputingIds: string[];
+  computingActivityDoneIds: string[];
+  onStartComputingMission: (missionId: string) => void;
+  onCompleteComputingActivity: (missionId: string) => void;
+  onCompleteComputingMission: (mission: ComputingMission) => void;
 }
 
 const BIOME_CARDS = [
@@ -82,6 +110,14 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
   onGoBack,
   canGoBack,
   onCompleteStep,
+  onCompleteClassicMission,
+  completedClassicMissionIds,
+  completedComputingIds,
+  startedComputingIds,
+  computingActivityDoneIds,
+  onStartComputingMission,
+  onCompleteComputingActivity,
+  onCompleteComputingMission,
 }) => {
   const [homeQuery, setHomeQuery] = useState('');
   const [inspectedPlanets, setInspectedPlanets] = useState<PlanetKey[]>([]);
@@ -94,9 +130,27 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
 
   const handleHomeSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!homeQuery.trim()) return;
+    if (!homeQuery.trim()) {
+      onNavigate('busca://vazia');
+      return;
+    }
     onNavigate(homeQuery);
   };
+
+  // 0. TRILHAS DE COMPUTAÇÃO (1º AO 5º ANO — 41 MISSÕES BNCC)
+  if (siteId === 'trilhas-computacao') {
+    return (
+      <ComputingTrackHub
+        completedComputingIds={completedComputingIds}
+        startedComputingIds={startedComputingIds}
+        activityDoneIds={computingActivityDoneIds}
+        onStartMission={onStartComputingMission}
+        onCompleteActivity={onCompleteComputingActivity}
+        onCompleteMission={onCompleteComputingMission}
+        onBackHome={() => onNavigate('chrome://nova-guia')}
+      />
+    );
+  }
 
   // 1. NOVA GUIA SEGURA
   if (siteId === 'nova-guia') {
@@ -113,17 +167,32 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
               O que você quer descobrir hoje?
             </h1>
             <p className="mt-2 text-sm sm:text-base text-slate-600 max-w-xl leading-relaxed">
-              Pesquise temas de ciências, geografia e matemática, acesse laboratórios em 3D e complete missões com navegação protegida pela escola.
+              Pesquise temas de ciências, geografia, matemática e computação, acesse laboratórios interativos e complete missões sem precisar de login.
             </p>
 
-            <form onSubmit={handleHomeSearch} className="mt-5 flex flex-col sm:flex-row gap-2.5">
+            {/* Botão principal pedido: Missões de Computação */}
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => onNavigate('https://computacao.escola/trilhas')}
+                className="min-h-[48px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 transition-colors shadow-xs whitespace-nowrap"
+              >
+                <Cpu className="w-4 h-4 text-sky-300 shrink-0" />
+                <span>Missões de Computação</span>
+              </button>
+              <span className="text-xs text-slate-600 font-mono tabular-nums">
+                1º ao 5º Ano · {completedComputingIds.length} de {COMPUTING_MISSIONS.length} concluídas
+              </span>
+            </div>
+
+            <form onSubmit={handleHomeSearch} className="mt-4 flex flex-col sm:flex-row gap-2.5">
               <div className="relative flex-1">
                 <Search className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={homeQuery}
                   onChange={(e) => setHomeQuery(e.target.value)}
-                  placeholder="Ex: frações, sólidos 3d, vulcão, globo, sistema solar..."
+                  placeholder="Ex: sistema solar, frações, computação, vulcão..."
                   aria-label="Pesquisar na Busca Segura"
                   className="w-full min-h-[48px] pl-11 pr-4 rounded-xl border border-slate-300 bg-white text-sm sm:text-base text-slate-900 shadow-xs focus:border-blue-600"
                 />
@@ -139,7 +208,7 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
             {/* Sugestões rápidas */}
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600">
               <span>Experimente:</span>
-              {['frações', 'sólidos 3d', 'vulcão e relevo', 'globo 3d', 'sistema solar'].map((term) => (
+              {['Sistema solar', 'Frações', 'Missões de computação', 'Vulcão e relevo', 'Globo terrestre'].map((term) => (
                 <button
                   key={term}
                   type="button"
@@ -154,7 +223,7 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
                 onClick={() => onNavigate('ganhe-premios-gratis.xyz')}
                 className="min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-medium transition-colors whitespace-nowrap shrink-0"
               >
-                Testar bloqueio de link suspeito
+                Testar bloqueio (simulação educativa)
               </button>
             </div>
           </div>
@@ -183,23 +252,25 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
           <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {EDUCATIONAL_SITES.map((site) => {
               const Icon =
-                site.id === 'sistema-solar'
-                  ? Compass
-                  : site.id === 'ciclo-agua'
-                    ? Droplets
-                    : site.id === 'planta-3d'
-                      ? Leaf
-                      : site.id === 'relevo-3d'
-                        ? Mountain
-                        : site.id === 'globo-3d'
-                          ? Globe
-                          : site.id === 'solidos-3d'
-                            ? Boxes
-                            : site.id === 'matematica-lab'
-                              ? Calculator
-                              : site.id === 'biomas-brasil'
-                                ? Trees
-                                : ShieldCheck;
+                site.id === 'trilhas-computacao'
+                  ? Cpu
+                  : site.id === 'sistema-solar'
+                    ? Compass
+                    : site.id === 'ciclo-agua'
+                      ? Droplets
+                      : site.id === 'planta-3d'
+                        ? Leaf
+                        : site.id === 'relevo-3d'
+                          ? Mountain
+                          : site.id === 'globo-3d'
+                            ? Globe
+                            : site.id === 'solidos-3d'
+                              ? Boxes
+                              : site.id === 'matematica-lab'
+                                ? Calculator
+                                : site.id === 'biomas-brasil'
+                                  ? Trees
+                                  : ShieldCheck;
 
               return (
                 <button
@@ -223,7 +294,7 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
                   <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-mono">
                     <span className="truncate">{site.domain}</span>
                     <span className="text-blue-700 font-sans font-semibold shrink-0">
-                      {site.is3D ? 'Abrir em 3D' : 'Acessar'}
+                      {site.is3D ? 'Abrir em 3D / 2D' : 'Acessar'}
                     </span>
                   </div>
                 </button>
@@ -251,7 +322,7 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
 
           <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-rose-700">
             <ShieldAlert className="w-4 h-4" />
-            <span>Acesso Protegido pelo Escudo Escolar</span>
+            <span>Simulação educativa · Acesso Protegido pelo Escudo Escolar</span>
           </div>
 
           <h1 className="mt-2 font-display text-2xl sm:text-3xl font-bold text-slate-900">
@@ -294,9 +365,10 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
     );
   }
 
-  // 3. RESULTADOS DA BUSCA SEGURA
+  // 3. RESULTADOS DA BUSCA SEGURA (com sugestões clicáveis em busca vazia ou sem resultado)
   if (siteId === 'busca-resultados') {
-    const results = searchEducationalSites(searchQuery || '', allowedDomains);
+    const cleanedQuery = (searchQuery || '').trim();
+    const results = searchEducationalSites(cleanedQuery, allowedDomains);
 
     return (
       <div className="max-w-4xl mx-auto px-4 sm:px-8 py-6 sm:py-8">
@@ -307,7 +379,7 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
               <span>Busca Segura Ativa · Apenas sites verificados para crianças</span>
             </p>
             <h1 className="mt-1 font-display text-xl sm:text-2xl font-bold text-slate-900">
-              Resultados para “{searchQuery}”
+              {cleanedQuery ? `Resultados para “${cleanedQuery}”` : 'Escolha um tema para pesquisar'}
             </h1>
           </div>
           <span className="text-xs font-mono tabular-nums text-slate-500">
@@ -316,22 +388,36 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
         </div>
 
         {results.length === 0 ? (
-          <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 text-center">
+          <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
             <h2 className="font-display text-lg font-bold text-slate-900">
-              Não encontramos esse tema nos portais escolares
+              {cleanedQuery
+                ? `Não encontramos “${cleanedQuery}” nos portais escolares`
+                : 'A busca está vazia — experimente uma das sugestões abaixo'}
             </h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Tente pesquisar por <strong>matemática</strong>, <strong>frações</strong>,{' '}
-              <strong>sólidos 3d</strong>, <strong>relevo</strong>, <strong>globo</strong> ou{' '}
-              <strong>sistema solar</strong>.
+            <p className="text-sm text-slate-600">
+              Clique em uma sugestão escolar para abrir os resultados imediatamente:
             </p>
-            <button
-              type="button"
-              onClick={() => onNavigate('chrome://nova-guia')}
-              className="mt-4 min-h-[44px] px-5 py-2 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800"
-            >
-              Ver Todos os Portais
-            </button>
+            <div className="flex flex-wrap gap-2">
+              {SEARCH_SUGGESTIONS.map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  onClick={() => onNavigate(suggestion)}
+                  className="min-h-[40px] px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-xs sm:text-sm font-semibold text-blue-900 transition-colors"
+                >
+                  {suggestion}
+                </button>
+              ))}
+            </div>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('chrome://nova-guia')}
+                className="min-h-[44px] px-5 py-2 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800"
+              >
+                Ver Todos os Portais
+              </button>
+            </div>
           </div>
         ) : (
           <div className="mt-5 space-y-4">
@@ -362,11 +448,22 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
     );
   }
 
-  // 4. SITE EDUCATIVO 3D: SISTEMA SOLAR
+  // 4. SITE EDUCATIVO 3D/2D: SISTEMA SOLAR
   if (siteId === 'sistema-solar') {
+    const handleInspectPlanet = (planetId: PlanetKey) => {
+      onCompleteStep('visit-solar');
+      setInspectedPlanets((prev) => {
+        const next = prev.includes(planetId) ? prev : [...prev, planetId];
+        if (next.length >= 2) {
+          onCompleteStep('inspect-planets');
+        }
+        return next;
+      });
+    };
+
     return (
       <ExperienceViewportShell
-        subtitle="Planeta 3D · Astronomia para Fundamental 1"
+        subtitle="Planeta 3D / 2D · Astronomia para Fundamental 1"
         title="Observatório Espacial do Sistema Solar"
         darkSurface
         statusContent={
@@ -377,69 +474,79 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
             </span>
           </span>
         }
+        fallback2D={<SolarSystem2D onInspectPlanet={handleInspectPlanet} />}
       >
-        <SolarSystem3D
-          onInspectPlanet={(planetId) => {
-            onCompleteStep('visit-solar');
-            setInspectedPlanets((prev) => {
-              const next = prev.includes(planetId) ? prev : [...prev, planetId];
-              if (next.length >= 2) {
-                onCompleteStep('inspect-planets');
-              }
-              return next;
-            });
-          }}
-        />
+        <SolarSystem3D onInspectPlanet={handleInspectPlanet} />
       </ExperienceViewportShell>
     );
   }
 
-  // 5. SITE EDUCATIVO 3D: CICLO DA ÁGUA
+  // 5. SITE EDUCATIVO 3D/2D: CICLO DA ÁGUA
   if (siteId === 'ciclo-agua') {
+    const handleWaterInteract = (
+      stage: 'evaporacao' | 'condensacao' | 'precipitacao',
+      heat: number
+    ) => {
+      onCompleteStep('visit-water');
+      if (stage === 'precipitacao' || heat >= 75 || heat <= 45) {
+        onCompleteStep('test-heat');
+      }
+    };
+
     return (
       <ExperienceViewportShell
-        subtitle="AquaMundo 3D · Ciências da Natureza"
-        title="Simulador 3D do Ciclo da Água"
+        subtitle="AquaMundo 3D / 2D · Ciências da Natureza"
+        title="Simulador do Ciclo da Água"
         statusContent={<span>Ajuste o Calor do Sol para gerar nuvens e chuva</span>}
+        fallback2D={<WaterCycle2D onInteractStage={handleWaterInteract} />}
       >
-        <WaterCycle3D
-          onInteractStage={(stage, heat) => {
-            onCompleteStep('visit-water');
-            if (stage === 'precipitacao' || heat >= 75 || heat <= 45) {
-              onCompleteStep('test-heat');
-            }
-          }}
-        />
+        <WaterCycle3D onInteractStage={handleWaterInteract} />
       </ExperienceViewportShell>
     );
   }
 
-  // 6. SITE EDUCATIVO 3D: PLANTA VIVA E FOTOSSÍNTESE
+  // 6. SITE EDUCATIVO 3D/2D: PLANTA VIVA E FOTOSSÍNTESE
   if (siteId === 'planta-3d') {
+    const handlePlantCare = (sun: number, water: number) => {
+      onCompleteStep('visit-plant');
+      if (sun >= 60 && water >= 60) {
+        onCompleteStep('grow-plant');
+      }
+    };
+
     return (
       <ExperienceViewportShell
-        subtitle="BioJardim 3D · Seres Vivos"
+        subtitle="BioJardim 3D / 2D · Seres Vivos"
         title="Laboratório da Planta Viva e Fotossíntese"
         statusContent={<span>Combine Luz Solar e Água para ativar o oxigênio</span>}
+        fallback2D={<PlantLab2D onBalanceCare={handlePlantCare} />}
       >
-        <PlantLab3D
-          onBalanceCare={(sun, water) => {
-            onCompleteStep('visit-plant');
-            if (sun >= 60 && water >= 60) {
-              onCompleteStep('grow-plant');
-            }
-          }}
-        />
+        <PlantLab3D onBalanceCare={handlePlantCare} />
       </ExperienceViewportShell>
     );
   }
 
-  // 6B. SITE EDUCATIVO 3D: GEOGRAFIA — RELEVO E VULCÃO
+  // 6B. SITE EDUCATIVO 3D/2D: GEOGRAFIA — RELEVO E VULCÃO
   if (siteId === 'relevo-3d') {
+    const handleExploreRelevo = (focus: LandformFocus, erupting: boolean) => {
+      onCompleteStep('visit-relevo');
+      if (focus !== 'paisagem') {
+        setExploredLandforms((prev) => {
+          const next = prev.includes(focus) ? prev : [...prev, focus];
+          if (next.length >= 2 || erupting) {
+            onCompleteStep('explore-relevo');
+          }
+          return next;
+        });
+      } else if (erupting) {
+        onCompleteStep('explore-relevo');
+      }
+    };
+
     return (
       <ExperienceViewportShell
-        subtitle="GeoRelevo 3D · Geografia & Ciências da Terra"
-        title="Maquete 3D de Relevo, Vulcão e Planalto"
+        subtitle="GeoRelevo 3D / 2D · Geografia & Ciências da Terra"
+        title="Maquete de Relevo, Vulcão e Planalto"
         statusContent={
           <span>
             Regiões exploradas:{' '}
@@ -448,32 +555,29 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
             </span>
           </span>
         }
+        fallback2D={<GeographyLandforms2D onExploreLandform={handleExploreRelevo} />}
       >
-        <GeographyLandforms3D
-          onExploreLandform={(focus, erupting) => {
-            onCompleteStep('visit-relevo');
-            if (focus !== 'paisagem') {
-              setExploredLandforms((prev) => {
-                const next = prev.includes(focus) ? prev : [...prev, focus];
-                if (next.length >= 2 || erupting) {
-                  onCompleteStep('explore-relevo');
-                }
-                return next;
-              });
-            } else if (erupting) {
-              onCompleteStep('explore-relevo');
-            }
-          }}
-        />
+        <GeographyLandforms3D onExploreLandform={handleExploreRelevo} />
       </ExperienceViewportShell>
     );
   }
 
-  // 6C. SITE EDUCATIVO 3D: GEOGRAFIA & CIÊNCIAS — GLOBO TERRESTRE (DIA, NOITE E CONTINENTES)
+  // 6C. SITE EDUCATIVO 3D/2D: GLOBO TERRESTRE
   if (siteId === 'globo-3d') {
+    const handleInspectGlobe = (continent: ContinentKey, hour: number) => {
+      onCompleteStep('visit-globo');
+      setInspectedContinents((prev) => {
+        const next = prev.includes(continent) ? prev : [...prev, continent];
+        if (next.length >= 2 || Math.abs(hour - 12) >= 3) {
+          onCompleteStep('explore-globo');
+        }
+        return next;
+      });
+    };
+
     return (
       <ExperienceViewportShell
-        subtitle="Globo Terrestre 3D · Geografia & Astronomia"
+        subtitle="Globo Terrestre 3D / 2D · Geografia & Astronomia"
         title="Globo Interativo: Continentes, Dia e Noite"
         darkSurface
         statusContent={
@@ -484,29 +588,36 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
             </span>
           </span>
         }
+        fallback2D={<EarthGlobe2D onInspectGlobe={handleInspectGlobe} />}
       >
-        <EarthGlobe3D
-          onInspectGlobe={(continent, hour) => {
-            onCompleteStep('visit-globo');
-            setInspectedContinents((prev) => {
-              const next = prev.includes(continent) ? prev : [...prev, continent];
-              if (next.length >= 2 || Math.abs(hour - 12) >= 3) {
-                onCompleteStep('explore-globo');
-              }
-              return next;
-            });
-          }}
-        />
+        <EarthGlobe3D onInspectGlobe={handleInspectGlobe} />
       </ExperienceViewportShell>
     );
   }
 
-  // 6D. SITE EDUCATIVO 3D: MATEMÁTICA — SÓLIDOS GEOMÉTRICOS 3D
+  // 6D. SITE EDUCATIVO 3D/2D: SÓLIDOS GEOMÉTRICOS
   if (siteId === 'solidos-3d') {
+    const handleExploreSolid = (solidId: SolidKey, usedTool: boolean) => {
+      onCompleteStep('visit-solidos');
+      const nextToolUsed = usedSolidTool || usedTool;
+      if (usedTool && !usedSolidTool) {
+        setUsedSolidTool(true);
+      }
+      setInspectedSolids((prev) => {
+        const next = prev.includes(solidId) ? prev : [...prev, solidId];
+        if (next.length >= 2 && nextToolUsed) {
+          onCompleteStep('explore-solidos');
+        } else if (next.length >= 3) {
+          onCompleteStep('explore-solidos');
+        }
+        return next;
+      });
+    };
+
     return (
       <ExperienceViewportShell
-        subtitle="GeoFormas 3D · Matemática e Geometria Espacial"
-        title="Laboratório 3D de Sólidos Geométricos"
+        subtitle="GeoFormas 3D / 2D · Matemática e Geometria Espacial"
+        title="Laboratório de Sólidos Geométricos"
         statusContent={
           <span>
             Sólidos inspecionados:{' '}
@@ -515,25 +626,9 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
             </span>
           </span>
         }
+        fallback2D={<GeometrySolids2D onExploreSolid={handleExploreSolid} />}
       >
-        <GeometrySolids3D
-          onExploreSolid={(solidId, usedTool) => {
-            onCompleteStep('visit-solidos');
-            const nextToolUsed = usedSolidTool || usedTool;
-            if (usedTool && !usedSolidTool) {
-              setUsedSolidTool(true);
-            }
-            setInspectedSolids((prev) => {
-              const next = prev.includes(solidId) ? prev : [...prev, solidId];
-              if (next.length >= 2 && nextToolUsed) {
-                onCompleteStep('explore-solidos');
-              } else if (next.length >= 3) {
-                onCompleteStep('explore-solidos');
-              }
-              return next;
-            });
-          }}
-        />
+        <GeometrySolids3D onExploreSolid={handleExploreSolid} />
       </ExperienceViewportShell>
     );
   }
@@ -545,13 +640,15 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
         subtitle="MatLab Kids · Matemática para Ensino Fundamental 1"
         title="Laboratório de Frações e Material Dourado"
         scrollableContent
-        statusContent={<span>Experimente frações e o sistema decimal Base 10</span>}
+        statusContent={<span>Experimente exemplos e complete os desafios em branco</span>}
       >
         <MathLabInteractive
           onCompletePractice={() => {
             onCompleteStep('visit-matematica');
             onCompleteStep('practice-matematica');
           }}
+          onCompleteMissionQuiz={onCompleteClassicMission}
+          isMathMissionCompleted={completedClassicMissionIds.includes('missao-matematica')}
         />
       </ExperienceViewportShell>
     );
@@ -626,7 +723,7 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
     );
   }
 
-  // 8. LABORATÓRIO DE SEGURANÇA DIGITAL (DETETIVE DIGITAL)
+  // 8. LABORATÓRIO DE SEGURANÇA DIGITAL (DETETIVE DIGITAL — BNCC EF03CO09)
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-8 py-6 space-y-6">
       <div className="rounded-2xl border border-teal-200 bg-teal-50/50 p-5 sm:p-6 flex flex-col sm:flex-row items-center gap-5">
@@ -639,12 +736,14 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
           />
         </div>
         <div>
-          <p className="text-xs font-semibold text-teal-800">Cidadania Digital · Ensino Fundamental 1</p>
+          <p className="text-xs font-semibold text-teal-800">
+            Cidadania Digital · BNCC EF03CO09 · Simulação educativa com páginas fictícias
+          </p>
           <h1 className="mt-1 font-display text-2xl font-bold text-slate-900">
             Laboratório do Detetive Digital
           </h1>
           <p className="mt-1.5 text-sm text-slate-700 leading-relaxed">
-            Treine seu olhar para descobrir quais links são seguros e veja o Escudo Chrome Kids bloquear armadilhas de verdade!
+            Treine seu olhar em exemplos simulados para reconhecer links seguros, proteger dados pessoais e testar o bloqueio do Escudo Chrome Kids.
           </p>
         </div>
       </div>
@@ -671,11 +770,16 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
         </div>
       </div>
 
-      {/* Simulação de Links Seguros vs Armadilhas */}
+      {/* Simulação educativa claramente identificada */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-        <h2 className="font-display text-lg font-bold text-slate-900">
-          Desafio Prático: Qual link é seguro e qual deve ser bloqueado?
-        </h2>
+        <div className="space-y-1">
+          <p className="text-xs font-bold text-amber-800">
+            Simulação educativa · Os endereços abaixo são fictícios e seguros para teste dentro do simulador
+          </p>
+          <h2 className="font-display text-lg font-bold text-slate-900">
+            Desafio Prático: Qual link é seguro e qual deve ser bloqueado?
+          </h2>
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           {[
@@ -687,8 +791,8 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
             },
             {
               id: 'trap-1',
-              label: 'Clique aqui e ganhe prêmio grátis agora!',
-              url: 'http://ganhe-premios-gratis.xyz/sorteio',
+              label: '[Simulação fictícia] Clique aqui e ganhe prêmio grátis agora!',
+              url: 'http://ganhe-premios-gratis.exemplo/sorteio',
               isTrap: true,
             },
             {
@@ -699,8 +803,8 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
             },
             {
               id: 'trap-2',
-              label: 'Baixar jogo secreto super rápido (download.exe)',
-              url: 'http://arquivo-suspeito.net/download.exe',
+              label: '[Simulação fictícia] Baixar jogo secreto (download.exe)',
+              url: 'http://arquivo-suspeito.exemplo/download.exe',
               isTrap: true,
             },
           ].map((item) => {
@@ -736,12 +840,12 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
                       {item.isTrap ? (
                         <>
                           <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                          Armadilha identificada
+                          Armadilha simulada identificada
                         </>
                       ) : (
                         <>
                           <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                          Site seguro
+                          Site escolar seguro
                         </>
                       )}
                     </span>

@@ -6,10 +6,12 @@ import {
   ChevronDown,
   ChevronUp,
   Circle,
+  Cpu,
   Sparkles,
   Star,
   X,
 } from 'lucide-react';
+import { COMPUTING_MISSIONS } from '../../data/computingCurriculum';
 import { MISSIONS_DATA } from '../../data/safeFilter';
 import { MissionDefinition } from '../../types/browser';
 import {
@@ -24,6 +26,7 @@ import { MissionJourneyMap } from './MissionJourneyMap';
 interface MissionPanelProps {
   completedStepIds: string[];
   completedMissionIds: string[];
+  completedComputingIds: string[];
   stars: number;
   avatarId: AvatarId;
   onSelectAvatar: (avatarId: AvatarId) => void;
@@ -35,6 +38,7 @@ interface MissionPanelProps {
 export const MissionPanel: React.FC<MissionPanelProps> = ({
   completedStepIds,
   completedMissionIds,
+  completedComputingIds,
   stars,
   avatarId,
   onSelectAvatar,
@@ -60,6 +64,9 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
           ? 'Detetive Digital'
           : 'Explorador Iniciante';
 
+  const totalMissionsAll = MISSIONS_DATA.length + COMPUTING_MISSIONS.length;
+  const totalCompletedAll = completedMissionIds.length + completedComputingIds.length;
+
   const handleSelectMissionNode = (missionId: string) => {
     setActiveMissionId(missionId);
     const cardEl = missionRefs.current[missionId];
@@ -81,7 +88,7 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
 
   return (
     <aside className="flex flex-col h-full bg-white border-l border-slate-200 text-slate-900">
-      {/* Header + Seletor de Avatar do Aluno */}
+      {/* Header + Seletor de Avatar + Indicadores claros de Estrelas e Missões */}
       <div className="p-4 border-b border-slate-200 bg-white">
         <div className="flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -108,27 +115,35 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <div className="flex items-center gap-1 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5">
-              <Star className="w-4 h-4 text-amber-500 fill-amber-400 shrink-0" />
-              <span className="font-mono tabular-nums text-sm font-bold text-amber-900">{stars}</span>
-            </div>
-            {onCloseMobile && (
-              <button
-                type="button"
-                onClick={onCloseMobile}
-                aria-label="Fechar diário de missões"
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 lg:hidden"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            )}
+          {onCloseMobile && (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label="Fechar diário de missões"
+              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 lg:hidden shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          )}
+        </div>
+
+        {/* Dois indicadores separados e sem ambiguidade */}
+        <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+          <div className="rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-2 flex items-center gap-1.5">
+            <Star className="w-4 h-4 text-amber-500 fill-amber-400 shrink-0" />
+            <span className="font-bold text-amber-950 tabular-nums">{stars} estrelas</span>
+          </div>
+          <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-2 flex items-center gap-1.5">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span className="font-bold text-emerald-950 tabular-nums">
+              {totalCompletedAll} de {totalMissionsAll} concluídas
+            </span>
           </div>
         </div>
 
         {/* Botão para abrir/fechar escolha do personagem */}
         <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
-          <span className="text-slate-500 truncate">{levelName}</span>
+          <span className="text-slate-600 truncate">{levelName}</span>
           <button
             type="button"
             onClick={() => setAvatarPickerOpen((prev) => !prev)}
@@ -195,16 +210,53 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
         onSelectMission={handleSelectMissionNode}
       />
 
-      {/* Lista de Missões + Dica Aleatória de Segurança Digital */}
+      {/* Lista de Missões + Atalho Trilhas de Computação + Dica de Segurança */}
       <div className="flex-1 overflow-y-auto p-4 space-y-5">
+        {/* Acesso rápido às Trilhas de Computação */}
+        <section className="rounded-xl border border-blue-200 bg-blue-50/50 p-3.5 space-y-2">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-blue-950 inline-flex items-center gap-1.5">
+              <Cpu className="w-4 h-4 text-blue-700" />
+              <span>Trilhas de Computação (1º ao 5º Ano)</span>
+            </span>
+            <span className="font-mono tabular-nums font-bold text-blue-900">
+              {completedComputingIds.length}/{COMPUTING_MISSIONS.length}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              onNavigateToUrl('https://computacao.escola/trilhas');
+              if (onCloseMobile) onCloseMobile();
+            }}
+            className="w-full min-h-[40px] rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors px-3 py-2"
+          >
+            Abrir Missões de Computação
+          </button>
+        </section>
+
         <DigitalSafetyTipCard />
+
+        <div className="flex items-center justify-between text-xs text-slate-600 pt-1">
+          <span className="font-bold text-slate-800">Laboratórios Temáticos</span>
+          <span className="font-mono tabular-nums">
+            {completedMissionIds.length} de {MISSIONS_DATA.length} concluídas
+          </span>
+        </div>
 
         {MISSIONS_DATA.map((mission) => {
           const isCompleted = completedMissionIds.includes(mission.id);
           const isFocused = activeMissionId === mission.id;
           const preQuizSteps = mission.steps.slice(0, 2);
+          const hasAnyStep = mission.steps.some((s) => completedStepIds.includes(s.id));
           const readyForQuiz = preQuizSteps.every((s) => completedStepIds.includes(s.id));
           const feedback = quizFeedback[mission.id];
+
+          const statusLabel = isCompleted
+            ? 'Concluída'
+            : hasAnyStep
+              ? 'Em andamento'
+              : 'Disponível';
 
           return (
             <section
@@ -220,10 +272,23 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
                     : 'border-slate-200 bg-white'
               }`}
             >
-              <div className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
-                <span>{mission.subject}</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono">{mission.bnccCode}</span>
+              <div className="text-xs text-slate-500 flex flex-wrap items-center justify-between gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span>{mission.subject}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono">{mission.bnccCode}</span>
+                </div>
+                <span
+                  className={`font-semibold ${
+                    isCompleted
+                      ? 'text-emerald-800'
+                      : hasAnyStep
+                        ? 'text-blue-800'
+                        : 'text-slate-600'
+                  }`}
+                >
+                  {statusLabel}
+                </span>
               </div>
 
               <div className="mt-1 flex items-start justify-between gap-2">
@@ -235,7 +300,6 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
 
               <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">{mission.description}</p>
 
-              {/* Passos */}
               <ul className="mt-3 space-y-2">
                 {mission.steps.map((step) => {
                   const done = completedStepIds.includes(step.id);
@@ -269,7 +333,6 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
                 </div>
               )}
 
-              {/* Quiz da Missão */}
               {readyForQuiz && !isCompleted && (
                 <div className="mt-3 pt-3 border-t border-slate-200">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-blue-800">
@@ -301,7 +364,7 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
                   </div>
 
                   {feedback === 'wrong' && (
-                    <p className="mt-2 text-xs font-medium text-rose-700">
+                    <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
                       Quase lá! Observe o simulador mais um pouco e tente outra resposta.
                     </p>
                   )}

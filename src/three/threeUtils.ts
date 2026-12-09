@@ -1,16 +1,22 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
+import { WEBGL_LOST_EVENT } from '../utils/webglGuard';
+
 export function detectSoftwareGl(): boolean {
   if (typeof document === 'undefined') return false;
-  const probeCanvas = document.createElement('canvas');
-  const gl = probeCanvas.getContext('webgl2');
-  if (!gl) return true;
-  const ext = gl.getExtension('WEBGL_debug_renderer_info');
-  const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-  const gpu = String(gl.getParameter(param) || '');
-  gl.getExtension('WEBGL_lose_context')?.loseContext();
-  return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+  try {
+    const probeCanvas = document.createElement('canvas');
+    const gl = probeCanvas.getContext('webgl2');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const gpu = String(gl.getParameter(param) || '');
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+  } catch {
+    return true;
+  }
 }
 
 export function createStudioRenderer(
@@ -34,6 +40,10 @@ export function createStudioRenderer(
   renderer.domElement.style.display = 'block';
   renderer.domElement.style.width = '100%';
   renderer.domElement.style.height = '100%';
+  renderer.domElement.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    window.dispatchEvent(new CustomEvent(WEBGL_LOST_EVENT));
+  });
   return renderer;
 }
 

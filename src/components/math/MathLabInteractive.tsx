@@ -1,17 +1,23 @@
 import React, { useState } from 'react';
 import {
+  Award,
+  BookOpen,
   Calculator,
   CheckCircle2,
   Grid2x2,
   Minus,
   PieChart,
+  Play,
   Plus,
-  RefreshCw,
   RotateCcw,
 } from 'lucide-react';
+import { MISSIONS_DATA } from '../../data/safeFilter';
+import { MissionDefinition } from '../../types/browser';
 
 interface MathLabInteractiveProps {
   onCompletePractice: (mode: 'fracoes' | 'material-dourado') => void;
+  onCompleteMissionQuiz?: (mission: MissionDefinition) => void;
+  isMathMissionCompleted?: boolean;
 }
 
 const DENOMINATOR_NAMES: Record<number, { singular: string; plural: string }> = {
@@ -146,59 +152,202 @@ const GOLD_CHALLENGES = [
 
 export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
   onCompletePractice,
+  onCompleteMissionQuiz,
+  isMathMissionCompleted = false,
 }) => {
   const [activeTab, setActiveTab] = useState<'fracoes' | 'material-dourado'>('fracoes');
 
-  // Estado 1: Pizzaria das Frações
+  // Modo explícito: Exemplo guiado vs Desafio (começa sem preencher a resposta do desafio!)
+  const [fractionMode, setFractionMode] = useState<'exemplo' | 'desafio'>('desafio');
   const [denominator, setDenominator] = useState<number>(4);
-  const [selectedSlices, setSelectedSlices] = useState<number[]>([0, 1]);
+  const [selectedSlices, setSelectedSlices] = useState<number[]>([]);
   const [fractionChallengeIdx, setFractionChallengeIdx] = useState<number>(0);
+  const [fractionCheckState, setFractionCheckState] = useState<'idle' | 'correct' | 'wrong'>('idle');
+  const [fractionFeedback, setFractionFeedback] = useState<string>('');
+  const [fractionHasActed, setFractionHasActed] = useState<boolean>(false);
 
-  // Estado 2: Material Dourado (Centenas, Dezenas, Unidades)
-  const [hundreds, setHundreds] = useState<number>(1);
-  const [tens, setTens] = useState<number>(2);
-  const [ones, setOnes] = useState<number>(4);
+  // Estado 2: Material Dourado (Centenas, Dezenas, Unidades) — começa zerado no desafio!
+  const [goldMode, setGoldMode] = useState<'exemplo' | 'desafio'>('desafio');
+  const [hundreds, setHundreds] = useState<number>(0);
+  const [tens, setTens] = useState<number>(0);
+  const [ones, setOnes] = useState<number>(0);
   const [goldChallengeIdx, setGoldChallengeIdx] = useState<number>(0);
+  const [goldCheckState, setGoldCheckState] = useState<'idle' | 'correct' | 'wrong'>('idle');
+  const [goldFeedback, setGoldFeedback] = useState<string>('');
+  const [goldHasActed, setGoldHasActed] = useState<boolean>(false);
+  const [regroupMessage, setRegroupMessage] = useState<string>('');
+
+  // Etapa final da missão dentro da própria atividade
+  const [finalQuizOpen, setFinalQuizOpen] = useState(false);
+  const [finalQuizChoice, setFinalQuizChoice] = useState<number | null>(null);
+  const [finalQuizStatus, setFinalQuizStatus] = useState<'idle' | 'correct' | 'wrong'>('idle');
+
+  const mathMission = MISSIONS_DATA.find((m) => m.id === 'missao-matematica');
 
   const numerator = selectedSlices.length;
   const fractionRatio = numerator / denominator;
   const fractionPercent = Math.round(fractionRatio * 100);
   const activeFractionChallenge = FRACTION_CHALLENGES[fractionChallengeIdx];
-  const fractionChallengeSolved =
-    Math.abs(fractionRatio - activeFractionChallenge.targetRatio) < 0.001;
+  const isLastFractionChallenge = fractionChallengeIdx === FRACTION_CHALLENGES.length - 1;
 
   const goldTotal = hundreds * 100 + tens * 10 + ones;
   const activeGoldChallenge = GOLD_CHALLENGES[goldChallengeIdx];
-  const goldChallengeSolved = goldTotal === activeGoldChallenge.target;
+  const isLastGoldChallenge = goldChallengeIdx === GOLD_CHALLENGES.length - 1;
+
+  // --- Handlers Frações ---
+  const showFractionExample = () => {
+    setFractionMode('exemplo');
+    setDenominator(4);
+    setSelectedSlices([0, 1]);
+    setFractionCheckState('idle');
+    setFractionFeedback(
+      'Exemplo guiado: dividimos o inteiro em 4 partes iguais (denominador 4) e pintamos 2 fatias (numerador 2), formando 2/4 = metade (50%).'
+    );
+  };
+
+  const startFractionChallenge = (idx = 0) => {
+    setFractionMode('desafio');
+    setFractionChallengeIdx(idx);
+    setDenominator(4);
+    setSelectedSlices([]);
+    setFractionCheckState('idle');
+    setFractionFeedback('');
+    setFractionHasActed(false);
+  };
 
   const handleChangeDenominator = (nextDen: number) => {
     setDenominator(nextDen);
     const keepCount = Math.min(selectedSlices.length, nextDen);
     setSelectedSlices(Array.from({ length: keepCount }, (_, i) => i));
-    onCompletePractice('fracoes');
+    setFractionHasActed(true);
+    setFractionCheckState('idle');
+    setFractionFeedback('');
   };
 
   const handleToggleSlice = (idx: number) => {
     setSelectedSlices((prev) =>
       prev.includes(idx) ? prev.filter((item) => item !== idx) : [...prev, idx]
     );
-    onCompletePractice('fracoes');
+    setFractionHasActed(true);
+    setFractionCheckState('idle');
+    setFractionFeedback('');
+  };
+
+  const handleCheckFraction = () => {
+    if (!fractionHasActed || numerator === 0) {
+      setFractionCheckState('wrong');
+      setFractionFeedback('Pinte pelo menos uma fatia na pizza ou na barra antes de conferir sua resposta.');
+      return;
+    }
+    const isRight = Math.abs(fractionRatio - activeFractionChallenge.targetRatio) < 0.001;
+    if (isRight) {
+      setFractionCheckState('correct');
+      setFractionFeedback(
+        `Acertou! Você montou ${numerator}/${denominator} (${readFractionInPortuguese(numerator, denominator)}), que corresponde exatamente ao desafio.`
+      );
+      onCompletePractice('fracoes');
+    } else {
+      setFractionCheckState('wrong');
+      setFractionFeedback(
+        `Você montou ${numerator}/${denominator} (${fractionPercent}%), mas o objetivo pede ${Math.round(
+          activeFractionChallenge.targetRatio * 100
+        )}%. Dica: ${activeFractionChallenge.hint}`
+      );
+    }
+  };
+
+  // --- Handlers Material Dourado (mantendo reagrupamento automático Base 10) ---
+  const showGoldExample = () => {
+    setGoldMode('exemplo');
+    setHundreds(1);
+    setTens(3);
+    setOnes(5);
+    setGoldCheckState('idle');
+    setRegroupMessage('');
+    setGoldFeedback(
+      'Exemplo guiado: o número 135 é formado por 1 placa de centena (100) + 3 barras de dezena (30) + 5 cubinhos (5).'
+    );
+  };
+
+  const startGoldChallenge = (idx = 0) => {
+    setGoldMode('desafio');
+    setGoldChallengeIdx(idx);
+    setHundreds(0);
+    setTens(0);
+    setOnes(0);
+    setGoldCheckState('idle');
+    setGoldFeedback('');
+    setGoldHasActed(false);
+    setRegroupMessage('');
   };
 
   const handleAdjustGold = (unit: 'hundreds' | 'tens' | 'ones', delta: number) => {
+    const prevOnes = ones;
+    const prevTens = tens;
     let total = goldTotal;
     if (unit === 'hundreds') total += delta * 100;
     if (unit === 'tens') total += delta * 10;
     if (unit === 'ones') total += delta;
     total = Math.max(0, Math.min(599, total));
 
-    setHundreds(Math.floor(total / 100));
-    setTens(Math.floor((total % 100) / 10));
-    setOnes(total % 10);
-    onCompletePractice('material-dourado');
+    const nextH = Math.floor(total / 100);
+    const nextT = Math.floor((total % 100) / 10);
+    const nextO = total % 10;
+
+    if (unit === 'ones' && delta > 0 && prevOnes === 9 && nextO === 0) {
+      setRegroupMessage('Troca Base 10: 10 unidades viraram automaticamente 1 barra de dezena!');
+    } else if (unit === 'tens' && delta > 0 && prevTens === 9 && nextT === 0) {
+      setRegroupMessage('Troca Base 10: 10 dezenas viraram automaticamente 1 placa de centena!');
+    } else {
+      setRegroupMessage('');
+    }
+
+    setHundreds(nextH);
+    setTens(nextT);
+    setOnes(nextO);
+    setGoldHasActed(true);
+    setGoldCheckState('idle');
+    setGoldFeedback('');
   };
 
-  // Helper SVG para desenhar cada fatia circular da fração
+  const handleCheckGold = () => {
+    if (!goldHasActed || goldTotal === 0) {
+      setGoldCheckState('wrong');
+      setGoldFeedback('Adicione peças na mesa do Material Dourado antes de conferir sua resposta.');
+      return;
+    }
+    if (goldTotal === activeGoldChallenge.target) {
+      setGoldCheckState('correct');
+      setGoldFeedback(
+        `Perfeito! ${goldTotal} = ${hundreds * 100} + ${tens * 10} + ${ones} (${numberToPortugueseWords(goldTotal)}).`
+      );
+      onCompletePractice('material-dourado');
+    } else {
+      const diff = activeGoldChallenge.target - goldTotal;
+      setGoldCheckState('wrong');
+      setGoldFeedback(
+        diff > 0
+          ? `Você montou ${goldTotal}. Ainda faltam ${diff} para chegar em ${activeGoldChallenge.target}.`
+          : `Você montou ${goldTotal}. Passou ${Math.abs(diff)} do número ${activeGoldChallenge.target}.`
+      );
+    }
+  };
+
+  const handleFinishChallenges = () => {
+    onCompletePractice(activeTab);
+    setFinalQuizOpen(true);
+  };
+
+  const handleSubmitFinalQuiz = () => {
+    if (!mathMission || finalQuizChoice === null) return;
+    if (finalQuizChoice === mathMission.correctOptionIndex) {
+      setFinalQuizStatus('correct');
+      onCompleteMissionQuiz?.(mathMission);
+    } else {
+      setFinalQuizStatus('wrong');
+    }
+  };
+
   const buildSlicePath = (index: number, total: number, radius: number, cx: number, cy: number) => {
     const startAngle = (index * 2 * Math.PI) / total - Math.PI / 2;
     const endAngle = ((index + 1) * 2 * Math.PI) / total - Math.PI / 2;
@@ -212,7 +361,7 @@ export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Seletor de Atividade (Segmented Control limpo) */}
+      {/* Seletor de Laboratório + Botões Ver exemplo / Começar desafio */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
           role="tablist"
@@ -250,20 +399,48 @@ export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
           </button>
         </div>
 
-        <span className="text-xs text-slate-500">
-          Toque nas peças para experimentar · Ensino Fundamental 1
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              activeTab === 'fracoes' ? showFractionExample() : showGoldExample()
+            }
+            className={`min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+              (activeTab === 'fracoes' ? fractionMode : goldMode) === 'exemplo'
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Ver exemplo</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              activeTab === 'fracoes' ? startFractionChallenge(0) : startGoldChallenge(0)
+            }
+            className={`min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+              (activeTab === 'fracoes' ? fractionMode : goldMode) === 'desafio'
+                ? 'bg-blue-700 text-white border-blue-700'
+                : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            <Play className="w-3.5 h-3.5" />
+            <span>Começar desafio</span>
+          </button>
+        </div>
       </div>
 
       {/* MODO 1: FÁBRICA DE FRAÇÕES */}
       {activeTab === 'fracoes' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          {/* Palco Interativo (Esquerda / Topo) */}
           <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 flex flex-col justify-between gap-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div>
                 <h2 className="font-display text-lg font-bold text-slate-900">
-                  Toque nas fatias para montar a fração
+                  {fractionMode === 'exemplo'
+                    ? 'Exemplo Guiado de Fração (2/4 = Metade)'
+                    : 'Toque nas fatias para montar a fração'}
                 </h2>
                 <p className="text-xs text-slate-500">
                   Cada fatia representa <span className="font-mono font-semibold">1/{denominator}</span> do inteiro.
@@ -271,7 +448,11 @@ export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedSlices([])}
+                onClick={() => {
+                  setSelectedSlices([]);
+                  setFractionCheckState('idle');
+                  setFractionFeedback('');
+                }}
                 className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 whitespace-nowrap"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -279,7 +460,6 @@ export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
               </button>
             </div>
 
-            {/* Visualizador Duplo: Pizza Circular + Barra de Fração */}
             <div className="flex flex-col sm:flex-row items-center justify-center gap-6 py-2">
               <svg
                 viewBox="0 0 240 240"
@@ -287,7 +467,6 @@ export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
                 role="group"
                 aria-label={`Pizza dividida em ${denominator} fatias iguais com ${numerator} selecionadas`}
               >
-                {/* Borda dourada da massa */}
                 <circle cx="120" cy="120" r="108" fill="#f59e0b" stroke="#b45309" strokeWidth="3" />
                 <circle cx="120" cy="120" r="97" fill="#fef3c7" />
 
@@ -328,7 +507,6 @@ export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
                 <circle cx="120" cy="120" r="8" fill="#1e293b" />
               </svg>
 
-              {/* Leitura Matemática da Fração */}
               <div className="flex flex-col items-center sm:items-start text-center sm:text-left space-y-3">
                 <div className="inline-flex flex-col items-center px-5 py-3 rounded-2xl bg-blue-50 border border-blue-200">
                   <span className="font-mono tabular-nums text-4xl font-bold text-blue-800 leading-none">
@@ -351,10 +529,9 @@ export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
               </div>
             </div>
 
-            {/* Barra Retangular Sincronizada */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs text-slate-600">
-                <span className="font-semibold text-slate-800">Barra de Fração (mesma quantidade)</span>
+                <span className="font-semibold text-slate-800">Barra de Fração (também acessível por teclado)</span>
                 <span className="font-mono tabular-nums">
                   {numerator} de {denominator} partes
                 </span>
@@ -366,6 +543,7 @@ export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
                     <button
                       key={idx}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => handleToggleSlice(idx)}
                       aria-label={`Parte ${idx + 1} de ${denominator}`}
                       className={`min-h-[40px] rounded-lg border text-xs font-mono font-bold transition-colors ${
@@ -382,17 +560,13 @@ export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
             </div>
           </div>
 
-          {/* Controles e Desafio Prático (Direita) */}
           <div className="lg:col-span-5 flex flex-col gap-4">
             <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
               <div>
                 <h3 className="font-display text-base font-bold text-slate-900">
                   1. Denominador (em quantas partes dividir)
                 </h3>
-                <p className="mt-0.5 text-xs text-slate-600">
-                  O número de baixo mostra em quantos pedaços iguais o inteiro foi cortado.
-                </p>
-                <div className="mt-3 flex flex-wrap gap-2">
+                <div className="mt-2.5 flex flex-wrap gap-2">
                   {[2, 3, 4, 5, 6, 8, 10].map((den) => (
                     <button
                       key={den}
@@ -414,16 +588,14 @@ export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
                 <h3 className="font-display text-base font-bold text-slate-900">
                   2. Numerador (quantas partes pegar)
                 </h3>
-                <p className="mt-0.5 text-xs text-slate-600">
-                  O número de cima conta quantas fatias estão pintadas de azul.
-                </p>
-                <div className="mt-3 flex items-center gap-3">
+                <div className="mt-2.5 flex items-center gap-3">
                   <button
                     type="button"
                     disabled={numerator <= 0}
                     onClick={() => {
                       setSelectedSlices((prev) => prev.slice(0, -1));
-                      onCompletePractice('fracoes');
+                      setFractionHasActed(true);
+                      setFractionCheckState('idle');
                     }}
                     aria-label="Diminuir numerador"
                     className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-35"
@@ -442,7 +614,8 @@ export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
                       );
                       if (nextIdx !== undefined) {
                         setSelectedSlices((prev) => [...prev, nextIdx]);
-                        onCompletePractice('fracoes');
+                        setFractionHasActed(true);
+                        setFractionCheckState('idle');
                       }
                     }}
                     aria-label="Aumentar numerador"
@@ -454,44 +627,84 @@ export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
               </div>
             </div>
 
-            {/* Desafio Interativo de Fração */}
+            {/* Painel de Exemplo ou Desafio de Frações */}
             <div
               className={`rounded-2xl border p-5 space-y-3 transition-colors ${
-                fractionChallengeSolved
+                fractionCheckState === 'correct'
                   ? 'border-emerald-300 bg-emerald-50/70'
                   : 'border-slate-200 bg-white'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-blue-800 inline-flex items-center gap-1.5">
-                  <Calculator className="w-4 h-4" />
-                  <span>Desafio {fractionChallengeIdx + 1} de {FRACTION_CHALLENGES.length}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setFractionChallengeIdx((i) => (i + 1) % FRACTION_CHALLENGES.length)
-                  }
-                  className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Próximo
-                </button>
-              </div>
-
-              <p className="font-display text-base font-bold text-slate-900">
-                {activeFractionChallenge.prompt}
-              </p>
-
-              {fractionChallengeSolved ? (
-                <div className="flex items-start gap-2 text-xs font-semibold text-emerald-800">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>
-                    Parabéns! Você montou {numerator}/{denominator} corretamente. Clique em Próximo para outro desafio!
-                  </span>
-                </div>
+              {fractionMode === 'exemplo' ? (
+                <>
+                  <p className="text-xs font-bold text-slate-700">Modo Exemplo Guiado</p>
+                  <p className="text-xs sm:text-sm text-slate-800 leading-relaxed">{fractionFeedback}</p>
+                  <button
+                    type="button"
+                    onClick={() => startFractionChallenge(0)}
+                    className="min-h-[42px] px-4 py-2 rounded-xl bg-blue-700 text-white text-xs font-semibold hover:bg-blue-800"
+                  >
+                    Começar desafio agora
+                  </button>
+                </>
               ) : (
-                <p className="text-xs text-slate-600">Dica: {activeFractionChallenge.hint}</p>
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-blue-800 inline-flex items-center gap-1.5">
+                      <Calculator className="w-4 h-4" />
+                      <span>Desafio {fractionChallengeIdx + 1} de {FRACTION_CHALLENGES.length}</span>
+                    </span>
+                    <span className="text-xs text-slate-500">Começa em branco</span>
+                  </div>
+
+                  <p className="font-display text-base font-bold text-slate-900">
+                    {activeFractionChallenge.prompt}
+                  </p>
+
+                  <div aria-live="polite">
+                    {fractionFeedback ? (
+                      <p
+                        className={`text-xs font-semibold leading-relaxed ${
+                          fractionCheckState === 'correct' ? 'text-emerald-800' : 'text-rose-700'
+                        }`}
+                      >
+                        {fractionFeedback}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-slate-600">
+                        Monte a fração na pizza ou na barra e depois clique em Conferir resposta.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {fractionCheckState !== 'correct' ? (
+                      <button
+                        type="button"
+                        onClick={handleCheckFraction}
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-blue-700 text-white text-xs font-semibold hover:bg-blue-800"
+                      >
+                        Conferir resposta
+                      </button>
+                    ) : !isLastFractionChallenge ? (
+                      <button
+                        type="button"
+                        onClick={() => startFractionChallenge(fractionChallengeIdx + 1)}
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+                      >
+                        Próximo desafio
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleFinishChallenges}
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+                      >
+                        Concluir desafio
+                      </button>
+                    )}
+                  </div>
+                </>
               )}
             </div>
           </div>
@@ -499,15 +712,16 @@ export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
       ) : (
         /* MODO 2: MATERIAL DOURADO (BASE 10) */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          {/* Mesa Visual do Material Dourado */}
           <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 flex flex-col justify-between gap-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div>
                 <h2 className="font-display text-lg font-bold text-slate-900">
-                  Mesa do Material Dourado (Sistema Decimal)
+                  {goldMode === 'exemplo'
+                    ? 'Exemplo Guiado: Número 135 no Material Dourado'
+                    : 'Mesa do Material Dourado (Sistema Decimal)'}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  10 cubinhos viram 1 barra de dezena · 10 barras viram 1 placa de centena.
+                  Reagrupamento automático: 10 unidades viram 1 dezena · 10 dezenas viram 1 centena.
                 </p>
               </div>
               <button
@@ -516,6 +730,9 @@ export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
                   setHundreds(0);
                   setTens(0);
                   setOnes(0);
+                  setGoldCheckState('idle');
+                  setGoldFeedback('');
+                  setRegroupMessage('');
                 }}
                 className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 whitespace-nowrap"
               >
@@ -524,9 +741,17 @@ export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
               </button>
             </div>
 
-            {/* Blocos de Centenas, Dezenas e Unidades */}
+            {regroupMessage && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-950"
+              >
+                {regroupMessage}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 min-h-[210px]">
-              {/* Centenas (Placas 10x10) */}
               <div className="rounded-xl bg-amber-50/70 border border-amber-200 p-3 flex flex-col justify-between">
                 <div className="flex items-center justify-between text-xs font-bold text-amber-950">
                   <span>Centenas (100)</span>
@@ -554,7 +779,6 @@ export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
                 </p>
               </div>
 
-              {/* Dezenas (Barras de 10) */}
               <div className="rounded-xl bg-sky-50/70 border border-sky-200 p-3 flex flex-col justify-between">
                 <div className="flex items-center justify-between text-xs font-bold text-sky-950">
                   <span>Dezenas (10)</span>
@@ -582,7 +806,6 @@ export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
                 </p>
               </div>
 
-              {/* Unidades (Cubinhos de 1) */}
               <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 p-3 flex flex-col justify-between">
                 <div className="flex items-center justify-between text-xs font-bold text-emerald-950">
                   <span>Unidades (1)</span>
@@ -607,7 +830,6 @@ export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
               </div>
             </div>
 
-            {/* Decomposição numérica sincronizada */}
             <div className="rounded-xl bg-slate-900 text-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <p className="text-xs text-slate-400">Decomposição do número</p>
@@ -622,7 +844,6 @@ export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
             </div>
           </div>
 
-          {/* Controles + Desafio de Montar o Número */}
           <div className="lg:col-span-5 flex flex-col gap-4">
             <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3.5">
               <h3 className="font-display text-base font-bold text-slate-900">
@@ -682,51 +903,150 @@ export const MathLabInteractive: React.FC<MathLabInteractiveProps> = ({
               ))}
             </div>
 
-            {/* Desafio Interativo de Valor Posicional */}
             <div
               className={`rounded-2xl border p-5 space-y-3 transition-colors ${
-                goldChallengeSolved
+                goldCheckState === 'correct'
                   ? 'border-emerald-300 bg-emerald-50/70'
                   : 'border-slate-200 bg-white'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-amber-900 inline-flex items-center gap-1.5">
-                  <Grid2x2 className="w-4 h-4" />
-                  <span>Desafio {goldChallengeIdx + 1} de {GOLD_CHALLENGES.length}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setGoldChallengeIdx((i) => (i + 1) % GOLD_CHALLENGES.length)}
-                  className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Outro Número
-                </button>
-              </div>
-
-              <p className="font-display text-base font-bold text-slate-900">
-                Monte o número{' '}
-                <span className="font-mono tabular-nums text-blue-700">
-                  {activeGoldChallenge.target}
-                </span>{' '}
-                usando o Material Dourado!
-              </p>
-
-              {goldChallengeSolved ? (
-                <div className="flex items-start gap-2 text-xs font-semibold text-emerald-800">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>
-                    Acertou em cheio! {activeGoldChallenge.target} = {hundreds * 100} + {tens * 10}{' '}
-                    + {ones}. Tente o próximo número!
-                  </span>
-                </div>
+              {goldMode === 'exemplo' ? (
+                <>
+                  <p className="text-xs font-bold text-slate-700">Modo Exemplo Guiado</p>
+                  <p className="text-xs sm:text-sm text-slate-800 leading-relaxed">{goldFeedback}</p>
+                  <button
+                    type="button"
+                    onClick={() => startGoldChallenge(0)}
+                    className="min-h-[42px] px-4 py-2 rounded-xl bg-blue-700 text-white text-xs font-semibold hover:bg-blue-800"
+                  >
+                    Começar desafio agora
+                  </button>
+                </>
               ) : (
-                <p className="text-xs text-slate-600">Dica: {activeGoldChallenge.hint}</p>
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-amber-900 inline-flex items-center gap-1.5">
+                      <Grid2x2 className="w-4 h-4" />
+                      <span>Desafio {goldChallengeIdx + 1} de {GOLD_CHALLENGES.length}</span>
+                    </span>
+                    <span className="text-xs text-slate-500">Mesa inicia zerada</span>
+                  </div>
+
+                  <p className="font-display text-base font-bold text-slate-900">
+                    Monte o número{' '}
+                    <span className="font-mono tabular-nums text-blue-700">
+                      {activeGoldChallenge.target}
+                    </span>{' '}
+                    usando o Material Dourado!
+                  </p>
+
+                  <div aria-live="polite">
+                    {goldFeedback ? (
+                      <p
+                        className={`text-xs font-semibold leading-relaxed ${
+                          goldCheckState === 'correct' ? 'text-emerald-800' : 'text-rose-700'
+                        }`}
+                      >
+                        {goldFeedback}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-slate-600">
+                        Adicione centenas, dezenas e unidades e clique em Conferir resposta.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {goldCheckState !== 'correct' ? (
+                      <button
+                        type="button"
+                        onClick={handleCheckGold}
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-blue-700 text-white text-xs font-semibold hover:bg-blue-800"
+                      >
+                        Conferir resposta
+                      </button>
+                    ) : !isLastGoldChallenge ? (
+                      <button
+                        type="button"
+                        onClick={() => startGoldChallenge(goldChallengeIdx + 1)}
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+                      >
+                        Próximo desafio
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleFinishChallenges}
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+                      >
+                        Concluir desafio
+                      </button>
+                    )}
+                  </div>
+                </>
               )}
             </div>
           </div>
         </div>
+      )}
+
+      {/* Etapa final da Missão de Matemática aberta dentro da própria atividade */}
+      {finalQuizOpen && mathMission && (
+        <section
+          aria-live="polite"
+          className="rounded-2xl border-2 border-emerald-300 bg-emerald-50/60 p-5 sm:p-6 space-y-4"
+        >
+          <div className="flex items-center gap-2 text-emerald-900 font-display text-lg font-bold">
+            <Award className="w-5 h-5 text-emerald-700 shrink-0" />
+            <span>Etapa Final da Missão: {mathMission.title}</span>
+          </div>
+
+          {isMathMissionCompleted || finalQuizStatus === 'correct' ? (
+            <div className="rounded-xl bg-white border border-emerald-200 p-4 text-sm text-emerald-900 flex items-start gap-2.5">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold">Missão concluída com sucesso!</p>
+                <p className="mt-1 text-xs sm:text-sm text-slate-700">{mathMission.quizExplanation}</p>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-sm font-bold text-slate-900">{mathMission.quizQuestion}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {mathMission.quizOptions.map((opt, idx) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => {
+                      setFinalQuizChoice(idx);
+                      setFinalQuizStatus('idle');
+                    }}
+                    className={`min-h-[46px] text-left rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm font-semibold ${
+                      finalQuizChoice === idx
+                        ? 'border-blue-700 bg-blue-50 text-blue-950'
+                        : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+                    }`}
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+              {finalQuizStatus === 'wrong' && (
+                <p role="alert" className="text-xs font-semibold text-rose-700">
+                  Quase lá! Lembre de quantas fatias foram comidas em relação ao total de 4 fatias.
+                </p>
+              )}
+              <button
+                type="button"
+                disabled={finalQuizChoice === null}
+                onClick={handleSubmitFinalQuiz}
+                className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs sm:text-sm font-semibold hover:bg-emerald-700 disabled:bg-slate-300"
+              >
+                Concluir Missão (+{mathMission.starsReward} estrelas)
+              </button>
+            </div>
+          )}
+        </section>
       )}
     </div>
   );

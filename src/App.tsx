@@ -6,7 +6,9 @@ import {
   BookOpen,
   Boxes,
   Calculator,
+  CheckCircle2,
   Compass,
+  Cpu,
   Droplets,
   Globe,
   Home,
@@ -30,6 +32,7 @@ import { MissionCelebration } from './components/gamification/MissionCelebration
 import { MissionPanel } from './components/gamification/MissionPanel';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { TeacherSafetyModal } from './components/teacher/TeacherSafetyModal';
+import { COMPUTING_MISSIONS } from './data/computingCurriculum';
 import {
   EDUCATIONAL_SITES,
   maskPatternForLog,
@@ -39,6 +42,7 @@ import {
 import {
   BlockLogEntry,
   BrowserTab,
+  ComputingMission,
   FilterStrictness,
   MissionDefinition,
 } from './types/browser';
@@ -50,6 +54,9 @@ interface SavedProgress {
   stars: number;
   completedStepIds: string[];
   completedMissionIds: string[];
+  completedComputingIds: string[];
+  startedComputingIds: string[];
+  computingActivityDoneIds: string[];
   avatarId: AvatarId;
 }
 
@@ -84,12 +91,12 @@ export default function App() {
   const [blockLogs, setBlockLogs] = useState<BlockLogEntry[]>([]);
   const [teacherModalOpen, setTeacherModalOpen] = useState(false);
 
-  // Gamificação Pedagógica (zero PII, local ao dispositivo escolar)
+  // Gamificação Pedagógica (compatível com progresso salvo anteriormente em localStorage)
   const [progress, setProgress] = useState<SavedProgress>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as SavedProgress;
+        const parsed = JSON.parse(raw) as Partial<SavedProgress>;
         if (
           typeof parsed.stars === 'number' &&
           Array.isArray(parsed.completedStepIds) &&
@@ -97,8 +104,17 @@ export default function App() {
         ) {
           return {
             stars: parsed.stars,
-            completedStepIds: parsed.completedStepIds,
-            completedMissionIds: parsed.completedMissionIds,
+            completedStepIds: Array.from(new Set(parsed.completedStepIds)),
+            completedMissionIds: Array.from(new Set(parsed.completedMissionIds)),
+            completedComputingIds: Array.isArray(parsed.completedComputingIds)
+              ? Array.from(new Set(parsed.completedComputingIds))
+              : [],
+            startedComputingIds: Array.isArray(parsed.startedComputingIds)
+              ? Array.from(new Set(parsed.startedComputingIds))
+              : [],
+            computingActivityDoneIds: Array.isArray(parsed.computingActivityDoneIds)
+              ? Array.from(new Set(parsed.computingActivityDoneIds))
+              : [],
             avatarId: parsed.avatarId || 'astronauta',
           };
         }
@@ -110,6 +126,9 @@ export default function App() {
       stars: 0,
       completedStepIds: [],
       completedMissionIds: [],
+      completedComputingIds: [],
+      startedComputingIds: [],
+      computingActivityDoneIds: [],
       avatarId: 'astronauta',
     };
   });
@@ -121,7 +140,7 @@ export default function App() {
   const [isPageLoading, setIsPageLoading] = useState(false);
   const loadTimerRef = useRef<number | null>(null);
 
-  const triggerPageLoad = useCallback((durationMs = 380) => {
+  const triggerPageLoad = useCallback((durationMs = 340) => {
     if (loadTimerRef.current !== null) {
       window.clearTimeout(loadTimerRef.current);
     }
@@ -140,7 +159,6 @@ export default function App() {
     };
   }, []);
 
-  // Garante activeTabId válido na inicialização
   const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
 
   useEffect(() => {
@@ -208,6 +226,59 @@ export default function App() {
     [muted]
   );
 
+  const handleStartComputingMission = useCallback((missionId: string) => {
+    setProgress((prev) => {
+      if (prev.startedComputingIds.includes(missionId)) return prev;
+      return {
+        ...prev,
+        startedComputingIds: [...prev.startedComputingIds, missionId],
+      };
+    });
+  }, []);
+
+  const handleCompleteComputingActivity = useCallback(
+    (missionId: string) => {
+      setProgress((prev) => {
+        if (prev.computingActivityDoneIds.includes(missionId)) return prev;
+        playTone('step', muted);
+        return {
+          ...prev,
+          computingActivityDoneIds: [...prev.computingActivityDoneIds, missionId],
+          startedComputingIds: prev.startedComputingIds.includes(missionId)
+            ? prev.startedComputingIds
+            : [...prev.startedComputingIds, missionId],
+        };
+      });
+    },
+    [muted]
+  );
+
+  const handleCompleteComputingMission = useCallback(
+    (mission: ComputingMission) => {
+      setProgress((prev) => {
+        // Pontuação concedida apenas uma vez por ID estável de missão
+        if (prev.completedComputingIds.includes(mission.id)) {
+          setToastMessage(`Missão ${mission.code} refeita! Estrelas já foram creditadas anteriormente.`);
+          return prev;
+        }
+        playTone('badge', muted);
+        setToastMessage(`Missão ${mission.code} concluída! +${mission.starsReward} estrelas.`);
+        return {
+          ...prev,
+          stars: prev.stars + mission.starsReward,
+          completedComputingIds: [...prev.completedComputingIds, mission.id],
+          computingActivityDoneIds: prev.computingActivityDoneIds.includes(mission.id)
+            ? prev.computingActivityDoneIds
+            : [...prev.computingActivityDoneIds, mission.id],
+          startedComputingIds: prev.startedComputingIds.includes(mission.id)
+            ? prev.startedComputingIds
+            : [...prev.startedComputingIds, mission.id],
+        };
+      });
+    },
+    [muted]
+  );
+
   const navigateActiveTab = useCallback(
     (rawInput: string) => {
       const resolution = resolveNavigationInput(rawInput, strictness, allowedDomains);
@@ -233,30 +304,14 @@ export default function App() {
         playTone('click', muted);
       }
 
-      if (resolution.siteId === 'seguranca-digital') {
-        completeStep('visit-safety');
-      }
-      if (resolution.siteId === 'sistema-solar') {
-        completeStep('visit-solar');
-      }
-      if (resolution.siteId === 'ciclo-agua') {
-        completeStep('visit-water');
-      }
-      if (resolution.siteId === 'planta-3d') {
-        completeStep('visit-plant');
-      }
-      if (resolution.siteId === 'relevo-3d') {
-        completeStep('visit-relevo');
-      }
-      if (resolution.siteId === 'globo-3d') {
-        completeStep('visit-globo');
-      }
-      if (resolution.siteId === 'solidos-3d') {
-        completeStep('visit-solidos');
-      }
-      if (resolution.siteId === 'matematica-lab') {
-        completeStep('visit-matematica');
-      }
+      if (resolution.siteId === 'seguranca-digital') completeStep('visit-safety');
+      if (resolution.siteId === 'sistema-solar') completeStep('visit-solar');
+      if (resolution.siteId === 'ciclo-agua') completeStep('visit-water');
+      if (resolution.siteId === 'planta-3d') completeStep('visit-plant');
+      if (resolution.siteId === 'relevo-3d') completeStep('visit-relevo');
+      if (resolution.siteId === 'globo-3d') completeStep('visit-globo');
+      if (resolution.siteId === 'solidos-3d') completeStep('visit-solidos');
+      if (resolution.siteId === 'matematica-lab') completeStep('visit-matematica');
 
       setTabs((prev) =>
         prev.map((tab) => {
@@ -282,7 +337,7 @@ export default function App() {
         })
       );
       setOmniboxValue(resolution.url);
-      triggerPageLoad(resolution.siteId === 'bloqueado' ? 240 : 380);
+      triggerPageLoad(resolution.siteId === 'bloqueado' ? 220 : 320);
     },
     [activeTab.id, allowedDomains, completeStep, muted, strictness, triggerPageLoad]
   );
@@ -307,7 +362,7 @@ export default function App() {
           : t
       )
     );
-    triggerPageLoad(260);
+    triggerPageLoad(240);
   };
 
   const handleGoForward = () => {
@@ -330,7 +385,7 @@ export default function App() {
           : t
       )
     );
-    triggerPageLoad(260);
+    triggerPageLoad(240);
   };
 
   const handleNewTab = () => {
@@ -359,6 +414,10 @@ export default function App() {
 
   const handleOmniboxSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!omniboxValue.trim()) {
+      navigateActiveTab('busca://vazia');
+      return;
+    }
     navigateActiveTab(omniboxValue);
   };
 
@@ -386,6 +445,9 @@ export default function App() {
       stars: 0,
       completedStepIds: [],
       completedMissionIds: [],
+      completedComputingIds: [],
+      startedComputingIds: [],
+      computingActivityDoneIds: [],
       avatarId: 'astronauta',
     });
     setBlockLogs([]);
@@ -408,6 +470,10 @@ export default function App() {
     activeTab.siteId === 'solidos-3d' ||
     activeTab.siteId === 'matematica-lab';
 
+  const totalMissions = MISSIONS_DATA.length + COMPUTING_MISSIONS.length;
+  const totalCompletedMissions =
+    progress.completedMissionIds.length + progress.completedComputingIds.length;
+
   return (
     <div className="h-screen w-screen flex flex-col bg-slate-200 text-slate-900 overflow-hidden">
       <OfflineIndicator />
@@ -418,7 +484,6 @@ export default function App() {
           data-tour="tabs"
           className="flex items-end gap-1.5 min-w-0 flex-1 overflow-x-auto no-scrollbar"
         >
-          {/* Marca Simplificada */}
           <div className="hidden sm:flex items-center gap-2 px-2.5 pb-2 shrink-0">
             <div className="w-6 h-6 rounded-full bg-blue-700 flex items-center justify-center text-white">
               <ShieldCheck className="w-4 h-4" />
@@ -428,7 +493,6 @@ export default function App() {
             </span>
           </div>
 
-          {/* Guias do Navegador */}
           {tabs.map((tab) => {
             const isActive = tab.id === activeTab.id;
             return (
@@ -443,6 +507,7 @@ export default function App() {
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
                     setActiveTabId(tab.id);
                   }
                 }}
@@ -477,7 +542,7 @@ export default function App() {
           </button>
         </div>
 
-        {/* Controles Pedagógicos e PWA */}
+        {/* Controles Pedagógicos com Estrelas e Missões Concluídas separados */}
         <div className="flex items-center gap-1.5 pb-1.5 shrink-0">
           <PWAInstallButton />
 
@@ -500,12 +565,22 @@ export default function App() {
                 setMissionsOpenDesktop((v) => !v);
               }
             }}
-            className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-amber-100 border border-amber-300 px-3 py-1.5 text-xs font-bold text-amber-950 hover:bg-amber-200 transition-colors whitespace-nowrap shrink-0"
+            aria-label={`Abrir Diário de Missões: ${progress.stars} estrelas e ${totalCompletedMissions} de ${totalMissions} missões concluídas`}
+            className="hidden sm:inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-amber-100 border border-amber-300 px-3 py-1.5 text-xs font-bold text-amber-950 hover:bg-amber-200 transition-colors whitespace-nowrap shrink-0"
           >
-            <Star className="w-3.5 h-3.5 text-amber-600 fill-amber-500" />
-            <span className="font-mono tabular-nums">{progress.stars}</span>
-            <span aria-hidden="true">·</span>
-            <span>Missões</span>
+            <span className="inline-flex items-center gap-1">
+              <Star className="w-3.5 h-3.5 text-amber-600 fill-amber-500" />
+              <span className="font-mono tabular-nums">{progress.stars}</span>
+              <span>estrelas</span>
+            </span>
+            <span aria-hidden="true" className="text-amber-700">·</span>
+            <span className="inline-flex items-center gap-1">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+              <span className="font-mono tabular-nums">
+                {totalCompletedMissions} de {totalMissions}
+              </span>
+              <span className="hidden xl:inline">missões concluídas</span>
+            </span>
           </button>
 
           <button
@@ -520,7 +595,7 @@ export default function App() {
         </div>
       </header>
 
-      {/* 2. Barra de Navegação e Omnibox Simplificada */}
+      {/* 2. Barra de Navegação e Omnibox */}
       <div className="bg-white border-b border-slate-200 px-2.5 sm:px-4 py-2 flex items-center gap-2 shrink-0">
         <div data-tour="nav-buttons" className="hidden sm:flex items-center gap-1 shrink-0">
           <button
@@ -559,7 +634,6 @@ export default function App() {
           </button>
         </div>
 
-        {/* Omnibox / Barra de Endereços e Busca Segura */}
         <form data-tour="omnibox" onSubmit={handleOmniboxSubmit} className="flex-1 min-w-0 flex items-center gap-2">
           <div
             className={`flex-1 min-w-0 flex items-center gap-2 rounded-full border px-3.5 min-h-[44px] transition-colors ${
@@ -580,7 +654,7 @@ export default function App() {
               onChange={(e) => setOmniboxValue(e.target.value)}
               onFocus={(e) => e.target.select()}
               aria-label="Endereço do site ou busca segura"
-              placeholder="Digite um tema de ciências ou endereço seguro..."
+              placeholder="Digite um tema (ex: sistema solar, frações, computação) ou endereço seguro..."
               className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm font-mono text-slate-900 focus:outline-none"
             />
 
@@ -607,27 +681,32 @@ export default function App() {
       >
         {[
           {
-            label: 'Sistema Solar 3D',
+            label: 'Missões de Computação',
+            url: 'https://computacao.escola/trilhas',
+            icon: Cpu,
+          },
+          {
+            label: 'Sistema Solar',
             url: 'https://ciencias.escola/sistema-solar',
             icon: Compass,
           },
           {
-            label: 'Ciclo da Água 3D',
+            label: 'Ciclo da Água',
             url: 'https://agua.escola/ciclo-3d',
             icon: Droplets,
           },
           {
-            label: 'Plantas & Luz 3D',
+            label: 'Plantas & Luz',
             url: 'https://botanica.escola/planta-3d',
             icon: Leaf,
           },
           {
-            label: 'Relevo & Vulcão 3D',
+            label: 'Relevo & Vulcão',
             url: 'https://relevo.escola/relevo-3d',
             icon: Mountain,
           },
           {
-            label: 'Globo 3D',
+            label: 'Globo Terrestre',
             url: 'https://globo.escola/globo-3d',
             icon: Globe,
           },
@@ -693,6 +772,14 @@ export default function App() {
               onGoBack={handleGoBack}
               canGoBack={canGoBack}
               onCompleteStep={completeStep}
+              onCompleteClassicMission={handleCompleteQuiz}
+              completedClassicMissionIds={progress.completedMissionIds}
+              completedComputingIds={progress.completedComputingIds}
+              startedComputingIds={progress.startedComputingIds}
+              computingActivityDoneIds={progress.computingActivityDoneIds}
+              onStartComputingMission={handleStartComputingMission}
+              onCompleteComputingActivity={handleCompleteComputingActivity}
+              onCompleteComputingMission={handleCompleteComputingMission}
             />
           )}
         </main>
@@ -703,6 +790,7 @@ export default function App() {
             <MissionPanel
               completedStepIds={progress.completedStepIds}
               completedMissionIds={progress.completedMissionIds}
+              completedComputingIds={progress.completedComputingIds}
               stars={progress.stars}
               avatarId={progress.avatarId}
               onSelectAvatar={handleSelectAvatar}
@@ -719,6 +807,7 @@ export default function App() {
               <MissionPanel
                 completedStepIds={progress.completedStepIds}
                 completedMissionIds={progress.completedMissionIds}
+                completedComputingIds={progress.completedComputingIds}
                 stars={progress.stars}
                 avatarId={progress.avatarId}
                 onSelectAvatar={handleSelectAvatar}
@@ -759,11 +848,12 @@ export default function App() {
           type="button"
           data-tour="mobile-missions"
           onClick={() => setMissionsOpenMobile(true)}
+          aria-label={`Missões: ${totalCompletedMissions} de ${totalMissions} concluídas e ${progress.stars} estrelas`}
           className="min-h-[44px] flex flex-col items-center justify-center text-amber-800"
         >
           <Award className="w-5 h-5" />
           <span className="text-[10px] font-semibold mt-0.5 tabular-nums">
-            Missões ({progress.stars})
+            {totalCompletedMissions}/{totalMissions} · {progress.stars}★
           </span>
         </button>
 
@@ -773,14 +863,15 @@ export default function App() {
           className="min-h-[44px] flex flex-col items-center justify-center text-slate-700"
         >
           <Shield className="w-5 h-5" />
-          <span className="text-[10px] font-semibold mt-0.5">Escudo</span>
+          <span className="text-[10px] font-semibold mt-0.5">Professor</span>
         </button>
       </div>
 
-      {/* Notificação discreta de recompensa */}
+      {/* Notificação discreta com aria-live */}
       {toastMessage && (
         <div
           role="status"
+          aria-live="polite"
           className="fixed bottom-16 sm:bottom-5 left-1/2 -translate-x-1/2 z-50 rounded-xl bg-slate-900 text-white px-4 py-2.5 text-xs sm:text-sm font-semibold shadow-xl flex items-center gap-2 border border-slate-700 max-w-[92vw]"
         >
           <Award className="w-4 h-4 text-amber-400 shrink-0" />
@@ -796,7 +887,7 @@ export default function App() {
         onDismiss={() => setCelebratingMission(null)}
       />
 
-      {/* Modal do Professor / Responsável (LGPD & Segurança Escolar) */}
+      {/* Modal do Professor / Responsável (LGPD, Segurança & Mapa Pedagógico BNCC) */}
       <TeacherSafetyModal
         isOpen={teacherModalOpen}
         onClose={() => setTeacherModalOpen(false)}
@@ -806,6 +897,9 @@ export default function App() {
         onToggleDomain={handleToggleDomain}
         blockLogs={blockLogs}
         onResetSession={handleResetSession}
+        completedComputingIds={progress.completedComputingIds}
+        startedComputingIds={progress.startedComputingIds}
+        completedClassicMissionIds={progress.completedMissionIds}
       />
     </div>
   );

@@ -262,6 +262,38 @@ export const EDUCATIONAL_SITES: EducationalSite[] = [
     accentColor: '#0f766e',
     is3D: false,
   },
+  {
+    id: 'trilhas-computacao',
+    title: 'Trilhas de Computação — 1º ao 5º Ano (BNCC)',
+    shortTitle: 'Missões de Computação',
+    url: 'https://computacao.escola/trilhas',
+    domain: 'computacao.escola',
+    subject: 'Computação · BNCC 1º ao 5º Ano',
+    gradeRange: '1º ao 5º ano',
+    summary:
+      '41 missões jogáveis organizadas por ano escolar nos eixos Pensamento Computacional, Mundo Digital e Cultura Digital.',
+    keywords: [
+      'computacao',
+      'missoes de computacao',
+      'trilhas',
+      'bncc',
+      'algoritmo',
+      'algoritmos',
+      'logica',
+      'programacao',
+      'pensamento computacional',
+      'mundo digital',
+      'cultura digital',
+      'pixel',
+      'rgb',
+      'grafo',
+      'grafos',
+      'matriz',
+      'sistema operacional',
+    ],
+    accentColor: '#1d4ed8',
+    is3D: false,
+  },
 ];
 
 export const MISSIONS_DATA: MissionDefinition[] = [
@@ -317,7 +349,7 @@ export const MISSIONS_DATA: MissionDefinition[] = [
     id: 'missao-seguranca',
     title: 'Missão 3: Detetive da Busca Segura',
     subject: 'Cidadania Digital · Segurança Escolar',
-    bnccCode: 'BNCC Computação EF03CO08',
+    bnccCode: 'BNCC Computação EF03CO09',
     targetUrl: 'https://seguranca.escola/dicas',
     badgeName: 'Detetive Digital',
     badgeIcon: 'shield',
@@ -671,35 +703,117 @@ export function resolveNavigationInput(
   }
 
   // 4. Caso contrário, tratar como pesquisa na Busca Segura Escudo
+  const cleanedQuery = trimmed === 'busca://vazia' ? '' : trimmed;
   return {
     siteId: 'busca-resultados',
-    url: `https://busca.escola/pesquisa?q=${encodeURIComponent(trimmed)}`,
-    title: `Busca: ${trimmed}`,
-    searchQuery: trimmed,
+    url: `https://busca.escola/pesquisa?q=${encodeURIComponent(cleanedQuery)}`,
+    title: cleanedQuery ? `Busca: ${cleanedQuery}` : 'Busca Segura Escolar',
+    searchQuery: cleanedQuery,
   };
 }
 
+const PT_STOPWORDS = new Set(['de', 'da', 'do', 'dos', 'das', 'e', 'o', 'a', 'os', 'as', 'em', 'para', 'com', 'no', 'na']);
+
+export const SEARCH_SUGGESTIONS = [
+  'Sistema solar',
+  'Frações',
+  'Missões de computação',
+  'Ciclo da água',
+  'Sólidos 3D',
+  'Globo terrestre',
+  'Vulcão e relevo',
+  'Biomas do Brasil',
+];
+
 export function searchEducationalSites(query: string, allowedDomains: string[]): EducationalSite[] {
   const norm = normalizeText(query);
-  const terms = norm.split(/\s+/).filter(Boolean);
+  if (!norm) return [];
+
+  const rawTokens = norm.split(/\s+/).filter(Boolean);
+  const meaningfulTokens = rawTokens.filter((t) => !PT_STOPWORDS.has(t));
+  const terms = meaningfulTokens.length > 0 ? meaningfulTokens : rawTokens;
 
   const allowedSites = EDUCATIONAL_SITES.filter((site) => allowedDomains.includes(site.domain));
-  if (terms.length === 0) return allowedSites;
 
-  const scored = allowedSites
-    .map((site) => {
-      let score = 0;
-      const haystack = normalizeText(
-        `${site.title} ${site.subject} ${site.summary} ${site.keywords.join(' ')}`
-      );
-      for (const term of terms) {
-        if (haystack.includes(term)) score += 2;
-        if (site.keywords.some((k) => k === term)) score += 3;
+  const scored = allowedSites.map((site) => {
+    const normTitle = normalizeText(site.title);
+    const normShort = normalizeText(site.shortTitle);
+    const normSubject = normalizeText(site.subject);
+    const normSummary = normalizeText(site.summary);
+    const normKeywords = site.keywords.map((k) => normalizeText(k));
+
+    let score = 0;
+    let strongMatch = false;
+
+    // 1. Prioridade máxima: correspondência da frase inteira no título ou título curto
+    if (normTitle.includes(norm) || normShort.includes(norm)) {
+      score += 120;
+      strongMatch = true;
+    }
+
+    // 2. Palavra-chave exata com a frase pesquisada
+    if (normKeywords.some((k) => k === norm)) {
+      score += 90;
+      strongMatch = true;
+    }
+
+    // 3. Frase inteira na categoria/disciplina ou resumo
+    if (normSubject.includes(norm)) {
+      score += 55;
+      strongMatch = true;
+    } else if (normSummary.includes(norm)) {
+      score += 25;
+    }
+
+    // 4. Correspondência de termos relevantes
+    let matchedCoreTerms = 0;
+    let matchedSummaryOnly = 0;
+
+    for (const term of terms) {
+      const inTitle = normTitle.includes(term) || normShort.includes(term);
+      const exactKw = normKeywords.some((k) => k === term || k.split(/\s+/).includes(term));
+      const inSubject = normSubject.includes(term);
+      const inSummary = normSummary.includes(term);
+
+      if (inTitle) {
+        score += 30;
+        matchedCoreTerms += 1;
+      } else if (exactKw) {
+        score += 22;
+        matchedCoreTerms += 1;
+      } else if (inSubject) {
+        score += 14;
+        matchedCoreTerms += 1;
+      } else if (inSummary) {
+        score += 4;
+        matchedSummaryOnly += 1;
       }
-      return { site, score };
+    }
+
+    const allTermsMatched = matchedCoreTerms === terms.length && terms.length > 0;
+    if (allTermsMatched) {
+      score += 40;
+      strongMatch = true;
+    }
+
+    return { site, score, strongMatch, allTermsMatched, matchedCoreTerms, matchedSummaryOnly };
+  });
+
+  const hasStrongMatch = scored.some((item) => item.strongMatch);
+
+  const filtered = scored
+    .filter((item) => {
+      if (item.score <= 0) return false;
+      // Quando há correspondência forte (ex.: "sistema solar" no título/keyword), evita resultados tangenciais
+      if (hasStrongMatch && terms.length >= 2) {
+        return item.strongMatch || item.allTermsMatched;
+      }
+      if (hasStrongMatch && terms.length === 1) {
+        return item.matchedCoreTerms > 0;
+      }
+      return item.matchedCoreTerms > 0 || item.matchedSummaryOnly > 0;
     })
-    .filter((item) => item.score > 0)
     .sort((a, b) => b.score - a.score);
 
-  return scored.map((item) => item.site);
+  return filtered.map((item) => item.site);
 }
