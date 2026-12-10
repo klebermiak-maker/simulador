@@ -4,11 +4,14 @@ import {
   ArrowLeft,
   Boxes,
   Calculator,
+  CheckCircle2,
+  Clapperboard,
   Compass,
   Cpu,
   Droplets,
   ExternalLink,
   Globe,
+  Layers,
   Leaf,
   Lock,
   Mountain,
@@ -18,6 +21,7 @@ import {
   Trees,
 } from 'lucide-react';
 import { COMPUTING_MISSIONS } from '../../data/computingCurriculum';
+import { CREATIVE_MISSIONS } from '../../data/creativeMissions';
 import {
   EDUCATIONAL_SITES,
   SEARCH_SUGGESTIONS,
@@ -29,8 +33,10 @@ import {
   MissionDefinition,
   SiteId,
 } from '../../types/browser';
+import { CineKidsStudio } from '../cine/CineKidsStudio';
 import { ComputingTrackHub } from '../computing/ComputingTrackHub';
 import { MathLabInteractive } from '../math/MathLabInteractive';
+import { SvgStudioLab } from '../studio/SvgStudioLab';
 import { ContinentKey, EarthGlobe3D } from '../three/EarthGlobe3D';
 import { GeographyLandforms3D, LandformFocus } from '../three/GeographyLandforms3D';
 import { GeometrySolids3D, SolidKey } from '../three/GeometrySolids3D';
@@ -52,6 +58,7 @@ interface BrowserViewportContentProps {
   searchQuery?: string;
   blockedDetails?: BlockedDetails;
   allowedDomains: string[];
+  muted: boolean;
   onNavigate: (input: string) => void;
   onGoBack: () => void;
   canGoBack: boolean;
@@ -61,9 +68,12 @@ interface BrowserViewportContentProps {
   completedComputingIds: string[];
   startedComputingIds: string[];
   computingActivityDoneIds: string[];
+  completedCreativeIds: string[];
   onStartComputingMission: (missionId: string) => void;
   onCompleteComputingActivity: (missionId: string) => void;
   onCompleteComputingMission: (mission: ComputingMission) => void;
+  onCompleteCreativeMission: (missionId: string) => void;
+  onTriggerConfetti: (title: string, message: string) => void;
 }
 
 const BIOME_CARDS = [
@@ -106,6 +116,7 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
   searchQuery,
   blockedDetails,
   allowedDomains,
+  muted,
   onNavigate,
   onGoBack,
   canGoBack,
@@ -115,9 +126,12 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
   completedComputingIds,
   startedComputingIds,
   computingActivityDoneIds,
+  completedCreativeIds,
   onStartComputingMission,
   onCompleteComputingActivity,
   onCompleteComputingMission,
+  onCompleteCreativeMission,
+  onTriggerConfetti,
 }) => {
   const [homeQuery, setHomeQuery] = useState('');
   const [inspectedPlanets, setInspectedPlanets] = useState<PlanetKey[]>([]);
@@ -137,17 +151,42 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
     onNavigate(homeQuery);
   };
 
-  // 0. TRILHAS DE COMPUTAÇÃO (1º AO 5º ANO — 41 MISSÕES BNCC)
+  // 0. TRILHAS DE COMPUTAÇÃO (1º AO 5º ANO — 41 MISSÕES BNCC + 4 CRIATIVAS)
   if (siteId === 'trilhas-computacao') {
     return (
       <ComputingTrackHub
         completedComputingIds={completedComputingIds}
         startedComputingIds={startedComputingIds}
         activityDoneIds={computingActivityDoneIds}
+        completedCreativeIds={completedCreativeIds}
         onStartMission={onStartComputingMission}
         onCompleteActivity={onCompleteComputingActivity}
         onCompleteMission={onCompleteComputingMission}
         onBackHome={() => onNavigate('chrome://nova-guia')}
+        onNavigateUrl={onNavigate}
+      />
+    );
+  }
+
+  // 0B. NOVA ABA: ESTÚDIO SVG (URL simulada: estudio-svg.kids)
+  if (siteId === 'estudio-svg') {
+    return (
+      <SvgStudioLab
+        muted={muted}
+        completedCreativeIds={completedCreativeIds}
+        onCompleteCreativeMission={onCompleteCreativeMission}
+        onTriggerConfetti={onTriggerConfetti}
+      />
+    );
+  }
+
+  // 0C. NOVA ABA: CINE KIDS IA (URL simulada: cine-kids.edu)
+  if (siteId === 'cine-kids') {
+    return (
+      <CineKidsStudio
+        muted={muted}
+        completedCreativeIds={completedCreativeIds}
+        onCompleteCreativeMission={onCompleteCreativeMission}
       />
     );
   }
@@ -170,19 +209,32 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
               Pesquise temas de ciências, geografia, matemática e computação, acesse laboratórios interativos e complete missões sem precisar de login.
             </p>
 
-            {/* Botão principal pedido: Missões de Computação */}
-            <div className="mt-4 flex flex-wrap items-center gap-3">
+            {/* Botões principais: Missões de Computação + Estúdio SVG + Cine Kids IA */}
+            <div className="mt-4 flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => onNavigate('https://computacao.escola/trilhas')}
-                className="min-h-[48px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 transition-colors shadow-xs whitespace-nowrap"
+                className="min-h-[48px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 transition-colors shadow-xs whitespace-nowrap"
               >
                 <Cpu className="w-4 h-4 text-sky-300 shrink-0" />
                 <span>Missões de Computação</span>
               </button>
-              <span className="text-xs text-slate-600 font-mono tabular-nums">
-                1º ao 5º Ano · {completedComputingIds.length} de {COMPUTING_MISSIONS.length} concluídas
-              </span>
+              <button
+                type="button"
+                onClick={() => onNavigate('https://estudio-svg.kids')}
+                className="min-h-[48px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700 transition-colors shadow-xs whitespace-nowrap"
+              >
+                <Layers className="w-4 h-4 shrink-0" />
+                <span>🎨 Estúdio SVG</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('https://cine-kids.edu')}
+                className="min-h-[48px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 text-white text-sm font-bold hover:bg-rose-700 transition-colors shadow-xs whitespace-nowrap"
+              >
+                <Clapperboard className="w-4 h-4 shrink-0" />
+                <span>🎬 Cine Kids IA</span>
+              </button>
             </div>
 
             <form onSubmit={handleHomeSearch} className="mt-4 flex flex-col sm:flex-row gap-2.5">
@@ -192,7 +244,7 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
                   type="text"
                   value={homeQuery}
                   onChange={(e) => setHomeQuery(e.target.value)}
-                  placeholder="Ex: sistema solar, frações, computação, vulcão..."
+                  placeholder="Ex: sistema solar, frações, estúdio svg, cine kids..."
                   aria-label="Pesquisar na Busca Segura"
                   className="w-full min-h-[48px] pl-11 pr-4 rounded-xl border border-slate-300 bg-white text-sm sm:text-base text-slate-900 shadow-xs focus:border-blue-600"
                 />
@@ -208,12 +260,12 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
             {/* Sugestões rápidas */}
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600">
               <span>Experimente:</span>
-              {['Sistema solar', 'Frações', 'Missões de computação', 'Vulcão e relevo', 'Globo terrestre'].map((term) => (
+              {['Sistema solar', 'Frações', 'Estúdio SVG', 'Cine Kids IA', 'Missões de computação'].map((term) => (
                 <button
                   key={term}
                   type="button"
                   onClick={() => onNavigate(term)}
-                  className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium transition-colors whitespace-nowrap shrink-0"
+                  className="min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium transition-colors whitespace-nowrap shrink-0"
                 >
                   {term}
                 </button>
@@ -221,7 +273,7 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('ganhe-premios-gratis.xyz')}
-                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-medium transition-colors whitespace-nowrap shrink-0"
+                className="min-h-[36px] px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-medium transition-colors whitespace-nowrap shrink-0"
               >
                 Testar bloqueio (simulação educativa)
               </button>
@@ -237,6 +289,85 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
             />
           </div>
         </div>
+
+        {/* Painel de Missões de Computação na Página Inicial (com barra de progresso + 4 novas missões) */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-lg font-bold text-slate-900">
+                Missões de Computação · Oficinas Criativas & BNCC
+              </h2>
+              <p className="text-xs text-slate-600">
+                Complete as novas missões do Estúdio SVG e do Cine Kids IA ou avance nas 41 missões do 1º ao 5º ano.
+              </p>
+            </div>
+            <div className="text-right">
+              <span className="text-xs font-mono tabular-nums font-bold text-emerald-700">
+                {completedComputingIds.length + completedCreativeIds.length} de{' '}
+                {COMPUTING_MISSIONS.length + CREATIVE_MISSIONS.length} concluídas
+              </span>
+            </div>
+          </div>
+
+          {/* Barra de Progresso Geral de Computação salva no localStorage */}
+          <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
+            <div
+              className="h-full bg-emerald-600 rounded-full transition-all duration-500"
+              style={{
+                width: `${Math.round(
+                  ((completedComputingIds.length + completedCreativeIds.length) /
+                    (COMPUTING_MISSIONS.length + CREATIVE_MISSIONS.length)) *
+                    100
+                )}%`,
+              }}
+            />
+          </div>
+
+          {/* 4 Novas Missões do Estúdio SVG e Cine Kids IA */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {CREATIVE_MISSIONS.map((cm) => {
+              const done = completedCreativeIds.includes(cm.id);
+              return (
+                <button
+                  key={cm.id}
+                  type="button"
+                  onClick={() => onNavigate(cm.targetUrl)}
+                  className={`text-left rounded-xl border p-3.5 transition-all flex items-start justify-between gap-3 min-h-[82px] ${
+                    done
+                      ? 'border-emerald-300 bg-emerald-50/50 hover:border-emerald-400'
+                      : 'border-slate-200 bg-slate-50/60 hover:border-blue-400 hover:bg-white'
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 text-[11px] font-bold">
+                      <span className={cm.tool === 'estudio-svg' ? 'text-indigo-700' : 'text-rose-700'}>
+                        [{cm.tag}]
+                      </span>
+                      <span className="font-mono text-slate-500">+{cm.starsReward}★</span>
+                    </div>
+                    <p className="text-xs sm:text-sm font-semibold text-slate-900 leading-snug">
+                      {cm.description}
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 mt-0.5 inline-flex items-center gap-1 text-xs font-bold ${
+                      done ? 'text-emerald-700' : 'text-blue-700'
+                    }`}
+                  >
+                    {done ? (
+                      <>
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>Feita</span>
+                      </>
+                    ) : (
+                      <span>Abrir →</span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
         {/* Portais Educativos Verificados */}
         <section>
@@ -254,23 +385,27 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
               const Icon =
                 site.id === 'trilhas-computacao'
                   ? Cpu
-                  : site.id === 'sistema-solar'
-                    ? Compass
-                    : site.id === 'ciclo-agua'
-                      ? Droplets
-                      : site.id === 'planta-3d'
-                        ? Leaf
-                        : site.id === 'relevo-3d'
-                          ? Mountain
-                          : site.id === 'globo-3d'
-                            ? Globe
-                            : site.id === 'solidos-3d'
-                              ? Boxes
-                              : site.id === 'matematica-lab'
-                                ? Calculator
-                                : site.id === 'biomas-brasil'
-                                  ? Trees
-                                  : ShieldCheck;
+                  : site.id === 'estudio-svg'
+                    ? Layers
+                    : site.id === 'cine-kids'
+                      ? Clapperboard
+                      : site.id === 'sistema-solar'
+                        ? Compass
+                        : site.id === 'ciclo-agua'
+                          ? Droplets
+                          : site.id === 'planta-3d'
+                            ? Leaf
+                            : site.id === 'relevo-3d'
+                              ? Mountain
+                              : site.id === 'globo-3d'
+                                ? Globe
+                                : site.id === 'solidos-3d'
+                                  ? Boxes
+                                  : site.id === 'matematica-lab'
+                                    ? Calculator
+                                    : site.id === 'biomas-brasil'
+                                      ? Trees
+                                      : ShieldCheck;
 
               return (
                 <button

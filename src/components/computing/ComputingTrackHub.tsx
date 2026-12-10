@@ -18,6 +18,7 @@ import {
   getStageSkillByCode,
   SCHOOL_YEARS,
 } from '../../data/computingCurriculum';
+import { CREATIVE_MISSIONS } from '../../data/creativeMissions';
 import { ComputingMission, MissionStatus, SchoolYear } from '../../types/browser';
 import { stopSpeech } from '../../utils/speechPtBr';
 import { ComputingIllustration } from './ComputingIllustration';
@@ -28,10 +29,12 @@ interface ComputingTrackHubProps {
   completedComputingIds: string[];
   startedComputingIds: string[];
   activityDoneIds: string[];
+  completedCreativeIds?: string[];
   onStartMission: (missionId: string) => void;
   onCompleteActivity: (missionId: string) => void;
   onCompleteMission: (mission: ComputingMission) => void;
   onBackHome: () => void;
+  onNavigateUrl?: (url: string) => void;
 }
 
 type RunnerStage = 'exemplo' | 'atividade' | 'desafio';
@@ -40,10 +43,12 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
   completedComputingIds,
   startedComputingIds,
   activityDoneIds,
+  completedCreativeIds = [],
   onStartMission,
   onCompleteActivity,
   onCompleteMission,
   onBackHome,
+  onNavigateUrl,
 }) => {
   const [selectedYear, setSelectedYear] = useState<SchoolYear>(1);
   const [activeMissionId, setActiveMissionId] = useState<string | null>(null);
@@ -407,20 +412,87 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
         <div className="flex flex-col items-end gap-2">
           <div className="text-right text-xs text-slate-700">
             <span className="font-mono tabular-nums font-bold text-emerald-700">
-              {completedComputingIds.length} de {COMPUTING_MISSIONS.length}
+              {completedComputingIds.length + completedCreativeIds.length} de{' '}
+              {COMPUTING_MISSIONS.length + CREATIVE_MISSIONS.length}
             </span>{' '}
             missões de computação concluídas
           </div>
           <button
             type="button"
             onClick={onBackHome}
-            className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50"
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50"
           >
             <ArrowLeft className="w-4 h-4" />
             Voltar aos Portais Iniciais
           </button>
         </div>
       </div>
+
+      {/* 4 Novas Missões das Oficinas Criativas (Estúdio SVG + Cine Kids IA) */}
+      <section className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-base sm:text-lg font-bold text-indigo-950">
+              Novas Missões Criativas: Estúdio SVG & Cine Kids IA
+            </h2>
+            <p className="text-xs text-slate-700">
+              Pratique decomposição em camadas vetoriais, escrita de roteiros e alfabetização midiática sobre IA.
+            </p>
+          </div>
+          <span className="text-xs font-mono tabular-nums font-bold text-indigo-900">
+            {completedCreativeIds.length} de {CREATIVE_MISSIONS.length} concluídas
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {CREATIVE_MISSIONS.map((cm) => {
+            const done = completedCreativeIds.includes(cm.id);
+            return (
+              <div
+                key={cm.id}
+                className={`rounded-xl border p-3.5 flex flex-col justify-between gap-2.5 ${
+                  done
+                    ? 'border-emerald-300 bg-emerald-50/50'
+                    : 'border-slate-200 bg-white'
+                }`}
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-bold text-indigo-800">{cm.tag}</span>
+                    <span className="font-mono font-semibold text-slate-600">{cm.bnccCode}</span>
+                  </div>
+                  <p className="text-xs sm:text-sm font-semibold text-slate-900 leading-snug">
+                    {cm.description}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                  <span className="text-xs font-mono font-bold text-amber-700">
+                    +{cm.starsReward} estrelas
+                  </span>
+                  {onNavigateUrl && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigateUrl(cm.targetUrl)}
+                      className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                        done
+                          ? 'bg-emerald-700 text-white hover:bg-emerald-800'
+                          : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                      }`}
+                    >
+                      {done
+                        ? '✓ Concluída · Abrir de novo'
+                        : cm.tool === 'estudio-svg'
+                          ? 'Ir ao Estúdio SVG'
+                          : 'Ir ao Cine Kids IA'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Seletor de Ano Escolar */}
       <div role="tablist" aria-label="Escolher ano escolar" className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">

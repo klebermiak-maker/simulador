@@ -294,6 +294,56 @@ export const EDUCATIONAL_SITES: EducationalSite[] = [
     accentColor: '#1d4ed8',
     is3D: false,
   },
+  {
+    id: 'estudio-svg',
+    title: 'Estúdio SVG — Camadas Vetoriais Editáveis',
+    shortTitle: 'Estúdio SVG',
+    url: 'https://estudio-svg.kids',
+    domain: 'estudio-svg.kids',
+    subject: 'Computação & Arte Digital · BNCC',
+    gradeRange: '1º ao 5º ano',
+    summary:
+      'Monte ilustrações em camadas editáveis, recolora elementos, organize sobreposição, use kits instantâneos e exporte em SVG ou PNG.',
+    keywords: [
+      'estudio svg',
+      'svg',
+      'camadas',
+      'desenho',
+      'vetorial',
+      'ilustracao',
+      'robo explorador',
+      'ciclo da agua',
+      'cores',
+      'decomposicao',
+    ],
+    accentColor: '#4f46e5',
+    is3D: false,
+  },
+  {
+    id: 'cine-kids',
+    title: 'Cine Kids IA — Animação & Detetive de Mídias',
+    shortTitle: 'Cine Kids IA',
+    url: 'https://cine-kids.edu',
+    domain: 'cine-kids.edu',
+    subject: 'Cultura Digital & Escrita · BNCC',
+    gradeRange: '1º ao 5º ano',
+    summary:
+      'Crie roteiros com Blocos Mágicos ou Modo Diretor Escritor, gere vídeos educativos seguros com IA e jogue o desafio Detetive Digital.',
+    keywords: [
+      'cine kids',
+      'cine kids ia',
+      'video',
+      'animacao',
+      'roteiro',
+      'prompt',
+      'blocos magicos',
+      'diretor escritor',
+      'inteligencia artificial',
+      'ia',
+    ],
+    accentColor: '#e11d48',
+    is3D: false,
+  },
 ];
 
 export const MISSIONS_DATA: MissionDefinition[] = [
@@ -717,12 +767,12 @@ const PT_STOPWORDS = new Set(['de', 'da', 'do', 'dos', 'das', 'e', 'o', 'a', 'os
 export const SEARCH_SUGGESTIONS = [
   'Sistema solar',
   'Frações',
+  'Estúdio SVG',
+  'Cine Kids IA',
   'Missões de computação',
   'Ciclo da água',
   'Sólidos 3D',
   'Globo terrestre',
-  'Vulcão e relevo',
-  'Biomas do Brasil',
 ];
 
 export function searchEducationalSites(query: string, allowedDomains: string[]): EducationalSite[] {

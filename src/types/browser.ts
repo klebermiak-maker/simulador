@@ -1,6 +1,8 @@
 export type SiteId =
   | 'nova-guia'
   | 'trilhas-computacao'
+  | 'estudio-svg'
+  | 'cine-kids'
   | 'sistema-solar'
   | 'ciclo-agua'
   | 'planta-3d'

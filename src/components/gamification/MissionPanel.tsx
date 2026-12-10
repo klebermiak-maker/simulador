@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { COMPUTING_MISSIONS } from '../../data/computingCurriculum';
+import { CREATIVE_MISSIONS } from '../../data/creativeMissions';
 import { MISSIONS_DATA } from '../../data/safeFilter';
 import { MissionDefinition } from '../../types/browser';
 import {
@@ -27,6 +28,7 @@ interface MissionPanelProps {
   completedStepIds: string[];
   completedMissionIds: string[];
   completedComputingIds: string[];
+  completedCreativeIds: string[];
   stars: number;
   avatarId: AvatarId;
   onSelectAvatar: (avatarId: AvatarId) => void;
@@ -39,6 +41,7 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
   completedStepIds,
   completedMissionIds,
   completedComputingIds,
+  completedCreativeIds,
   stars,
   avatarId,
   onSelectAvatar,
@@ -64,8 +67,10 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
           ? 'Detetive Digital'
           : 'Explorador Iniciante';
 
-  const totalMissionsAll = MISSIONS_DATA.length + COMPUTING_MISSIONS.length;
-  const totalCompletedAll = completedMissionIds.length + completedComputingIds.length;
+  const totalMissionsAll =
+    MISSIONS_DATA.length + COMPUTING_MISSIONS.length + CREATIVE_MISSIONS.length;
+  const totalCompletedAll =
+    completedMissionIds.length + completedComputingIds.length + completedCreativeIds.length;
 
   const handleSelectMissionNode = (missionId: string) => {
     setActiveMissionId(missionId);
@@ -220,7 +225,8 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
               <span>Trilhas de Computação (1º ao 5º Ano)</span>
             </span>
             <span className="font-mono tabular-nums font-bold text-blue-900">
-              {completedComputingIds.length}/{COMPUTING_MISSIONS.length}
+              {completedComputingIds.length + completedCreativeIds.length}/
+              {COMPUTING_MISSIONS.length + CREATIVE_MISSIONS.length}
             </span>
           </div>
           <button
@@ -229,10 +235,57 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
               onNavigateToUrl('https://computacao.escola/trilhas');
               if (onCloseMobile) onCloseMobile();
             }}
-            className="w-full min-h-[40px] rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors px-3 py-2"
+            className="w-full min-h-[44px] rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors px-3 py-2"
           >
             Abrir Missões de Computação
           </button>
+        </section>
+
+        {/* Novas 4 Missões Criativas: Estúdio SVG & Cine Kids IA */}
+        <section className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-indigo-950">Estúdio SVG & Cine Kids IA</span>
+            <span className="font-mono tabular-nums font-bold text-indigo-900">
+              {completedCreativeIds.length}/{CREATIVE_MISSIONS.length}
+            </span>
+          </div>
+          <div className="space-y-2">
+            {CREATIVE_MISSIONS.map((cm) => {
+              const done = completedCreativeIds.includes(cm.id);
+              return (
+                <div
+                  key={cm.id}
+                  className={`rounded-lg border p-2.5 text-xs space-y-1.5 ${
+                    done
+                      ? 'border-emerald-200 bg-emerald-50/60'
+                      : 'border-slate-200 bg-white'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="font-bold text-slate-900">{cm.tag}</span>
+                    {done ? (
+                      <span className="text-emerald-700 font-bold">✓ Concluída</span>
+                    ) : (
+                      <span className="font-mono text-amber-700 font-bold">+{cm.starsReward}★</span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-700 leading-snug">{cm.description}</p>
+                  {!done && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onNavigateToUrl(cm.targetUrl);
+                        if (onCloseMobile) onCloseMobile();
+                      }}
+                      className="w-full min-h-[38px] rounded-lg bg-indigo-600 text-white text-[11px] font-bold hover:bg-indigo-700 transition-colors"
+                    >
+                      {cm.tool === 'estudio-svg' ? 'Abrir Estúdio SVG' : 'Abrir Cine Kids IA'}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </section>
 
         <DigitalSafetyTipCard />

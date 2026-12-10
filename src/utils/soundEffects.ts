@@ -17,7 +17,7 @@ function getAudioContext(): AudioContext | null {
 }
 
 export function playTone(
-  type: 'click' | 'step' | 'badge' | 'block',
+  type: 'click' | 'step' | 'badge' | 'block' | 'coin' | 'victory',
   muted: boolean
 ): void {
   if (muted) return;
@@ -38,6 +38,24 @@ export function playTone(
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.08);
+    return;
+  }
+
+  if (type === 'coin') {
+    // Efeito clássico de moeda / estrela conquistada
+    [987.77, 1318.51].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      const t = now + idx * 0.075;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.055, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.23);
+    });
     return;
   }
 
@@ -71,6 +89,25 @@ export function playTone(
       gain.connect(ctx.destination);
       osc.start(t);
       osc.stop(t + 0.25);
+    });
+    return;
+  }
+
+  if (type === 'victory') {
+    // Fanfarra alegre de conclusão de projeto criativo
+    [523.25, 659.25, 783.99, 659.25, 1046.5].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = idx === 4 ? 'triangle' : 'sine';
+      const t = now + idx * 0.095;
+      const dur = idx === 4 ? 0.36 : 0.14;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.095, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
     });
     return;
   }

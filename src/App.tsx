@@ -7,11 +7,13 @@ import {
   Boxes,
   Calculator,
   CheckCircle2,
+  Clapperboard,
   Compass,
   Cpu,
   Droplets,
   Globe,
   Home,
+  Layers,
   Leaf,
   Lock,
   Mountain,
@@ -33,6 +35,7 @@ import { MissionPanel } from './components/gamification/MissionPanel';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { TeacherSafetyModal } from './components/teacher/TeacherSafetyModal';
 import { COMPUTING_MISSIONS } from './data/computingCurriculum';
+import { CREATIVE_MISSIONS } from './data/creativeMissions';
 import {
   EDUCATIONAL_SITES,
   maskPatternForLog,
@@ -57,6 +60,7 @@ interface SavedProgress {
   completedComputingIds: string[];
   startedComputingIds: string[];
   computingActivityDoneIds: string[];
+  completedCreativeIds: string[];
   avatarId: AvatarId;
 }
 
@@ -77,10 +81,58 @@ function createInitialTab(): BrowserTab {
   };
 }
 
+function createCineKidsTab(): BrowserTab {
+  return {
+    id: `tab-cine-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title: 'Cine Kids IA',
+    url: 'https://cine-kids.edu',
+    siteId: 'cine-kids',
+    history: [
+      {
+        url: 'chrome://nova-guia',
+        siteId: 'nova-guia',
+        title: 'Nova Guia Segura',
+      },
+      {
+        url: 'https://cine-kids.edu',
+        siteId: 'cine-kids',
+        title: 'Cine Kids IA',
+      },
+    ],
+    historyIndex: 1,
+  };
+}
+
+function createSvgStudioTab(): BrowserTab {
+  return {
+    id: `tab-svg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title: 'Estúdio SVG',
+    url: 'https://estudio-svg.kids',
+    siteId: 'estudio-svg',
+    history: [
+      {
+        url: 'chrome://nova-guia',
+        siteId: 'nova-guia',
+        title: 'Nova Guia Segura',
+      },
+      {
+        url: 'https://estudio-svg.kids',
+        siteId: 'estudio-svg',
+        title: 'Estúdio SVG',
+      },
+    ],
+    historyIndex: 1,
+  };
+}
+
 export default function App() {
-  const [tabs, setTabs] = useState<BrowserTab[]>(() => [createInitialTab()]);
+  const [tabs, setTabs] = useState<BrowserTab[]>(() => [
+    createInitialTab(),
+    createSvgStudioTab(),
+    createCineKidsTab(),
+  ]);
   const [activeTabId, setActiveTabId] = useState<string>(() => '');
-  const [omniboxValue, setOmniboxValue] = useState('chrome://nova-guia');
+  const [omniboxValue, setOmniboxValue] = useState('https://cine-kids.edu');
   const [muted, setMuted] = useState(false);
 
   // Configurações do Professor & Filtro SafeSearch
@@ -115,6 +167,9 @@ export default function App() {
             computingActivityDoneIds: Array.isArray(parsed.computingActivityDoneIds)
               ? Array.from(new Set(parsed.computingActivityDoneIds))
               : [],
+            completedCreativeIds: Array.isArray(parsed.completedCreativeIds)
+              ? Array.from(new Set(parsed.completedCreativeIds))
+              : [],
             avatarId: parsed.avatarId || 'astronauta',
           };
         }
@@ -129,6 +184,7 @@ export default function App() {
       completedComputingIds: [],
       startedComputingIds: [],
       computingActivityDoneIds: [],
+      completedCreativeIds: [],
       avatarId: 'astronauta',
     };
   });
@@ -159,11 +215,11 @@ export default function App() {
     };
   }, []);
 
-  const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
+  const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[tabs.length - 1] || tabs[0];
 
   useEffect(() => {
-    if (!activeTabId && tabs[0]) {
-      setActiveTabId(tabs[0].id);
+    if (!activeTabId && tabs.length > 0) {
+      setActiveTabId(tabs[tabs.length - 1].id);
     }
   }, [activeTabId, tabs]);
 
@@ -273,6 +329,69 @@ export default function App() {
           startedComputingIds: prev.startedComputingIds.includes(mission.id)
             ? prev.startedComputingIds
             : [...prev.startedComputingIds, mission.id],
+        };
+      });
+    },
+    [muted]
+  );
+
+  const handleTriggerStudioConfetti = useCallback(
+    (title: string, message: string) => {
+      setCelebratingMission({
+        id: `studio-celebration-${Date.now()}`,
+        title,
+        subject: 'Estúdio Criativo Chrome Kids',
+        bnccCode: 'BNCC Computação',
+        targetUrl: 'https://estudio-svg.kids',
+        badgeName: 'Artista Digital',
+        badgeIcon: 'shapes',
+        starsReward: 0,
+        description: message,
+        steps: [],
+        quizQuestion: '',
+        quizOptions: [],
+        correctOptionIndex: 0,
+        quizExplanation: message,
+      });
+    },
+    []
+  );
+
+  const handleCompleteCreativeMission = useCallback(
+    (missionId: string) => {
+      const creative = CREATIVE_MISSIONS.find((m) => m.id === missionId);
+      if (!creative) return;
+      setProgress((prev) => {
+        if (prev.completedCreativeIds.includes(missionId)) {
+          playTone('coin', muted);
+          setToastMessage(`Missão "${creative.title}" já estava concluída!`);
+          return prev;
+        }
+        playTone('victory', muted);
+        window.setTimeout(() => playTone('coin', muted), 360);
+        setToastMessage(
+          `Missão concluída: ${creative.title}! +${creative.starsReward} estrelas!`
+        );
+        setCelebratingMission({
+          id: creative.id,
+          title: creative.title,
+          subject: creative.tag,
+          bnccCode: creative.bnccCode,
+          targetUrl: creative.targetUrl,
+          badgeName: creative.badgeName,
+          badgeIcon: creative.tool === 'estudio-svg' ? 'shapes' : 'shield',
+          starsReward: creative.starsReward,
+          description: creative.description,
+          steps: [],
+          quizQuestion: '',
+          quizOptions: [],
+          correctOptionIndex: 0,
+          quizExplanation: creative.description,
+        });
+        return {
+          ...prev,
+          stars: prev.stars + creative.starsReward,
+          completedCreativeIds: [...prev.completedCreativeIds, missionId],
         };
       });
     },
@@ -448,6 +567,7 @@ export default function App() {
       completedComputingIds: [],
       startedComputingIds: [],
       computingActivityDoneIds: [],
+      completedCreativeIds: [],
       avatarId: 'astronauta',
     });
     setBlockLogs([]);
@@ -470,9 +590,12 @@ export default function App() {
     activeTab.siteId === 'solidos-3d' ||
     activeTab.siteId === 'matematica-lab';
 
-  const totalMissions = MISSIONS_DATA.length + COMPUTING_MISSIONS.length;
+  const totalMissions =
+    MISSIONS_DATA.length + COMPUTING_MISSIONS.length + CREATIVE_MISSIONS.length;
   const totalCompletedMissions =
-    progress.completedMissionIds.length + progress.completedComputingIds.length;
+    progress.completedMissionIds.length +
+    progress.completedComputingIds.length +
+    progress.completedCreativeIds.length;
 
   return (
     <div className="h-screen w-screen flex flex-col bg-slate-200 text-slate-900 overflow-hidden">
@@ -549,10 +672,16 @@ export default function App() {
           <button
             type="button"
             onClick={() => setMuted((m) => !m)}
-            aria-label={muted ? 'Ativar sons educativos' : 'Silenciar sons'}
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg bg-white/80 border border-slate-300 text-slate-700 hover:bg-white transition-colors shrink-0"
+            aria-pressed={!muted}
+            aria-label={muted ? 'Som no mudo. Toque para ativar sons educativos' : 'Som ativado. Toque para silenciar'}
+            className={`min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1.5 px-2.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              muted
+                ? 'bg-slate-100 border-slate-300 text-slate-600 hover:bg-white'
+                : 'bg-white border-emerald-300 text-emerald-900 hover:bg-emerald-50'
+            }`}
           >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            {muted ? <VolumeX className="w-4 h-4 shrink-0" /> : <Volume2 className="w-4 h-4 text-emerald-700 shrink-0" />}
+            <span className="hidden xl:inline">{muted ? 'Mudo' : 'Som Ativado'}</span>
           </button>
 
           <button
@@ -686,6 +815,16 @@ export default function App() {
             icon: Cpu,
           },
           {
+            label: '🎨 Estúdio SVG',
+            url: 'https://estudio-svg.kids',
+            icon: Layers,
+          },
+          {
+            label: '🎬 Cine Kids IA',
+            url: 'https://cine-kids.edu',
+            icon: Clapperboard,
+          },
+          {
             label: 'Sistema Solar',
             url: 'https://ciencias.escola/sistema-solar',
             icon: Compass,
@@ -768,6 +907,7 @@ export default function App() {
               searchQuery={activeTab.searchQuery}
               blockedDetails={activeTab.blockedDetails}
               allowedDomains={allowedDomains}
+              muted={muted}
               onNavigate={navigateActiveTab}
               onGoBack={handleGoBack}
               canGoBack={canGoBack}
@@ -777,9 +917,12 @@ export default function App() {
               completedComputingIds={progress.completedComputingIds}
               startedComputingIds={progress.startedComputingIds}
               computingActivityDoneIds={progress.computingActivityDoneIds}
+              completedCreativeIds={progress.completedCreativeIds}
               onStartComputingMission={handleStartComputingMission}
               onCompleteComputingActivity={handleCompleteComputingActivity}
               onCompleteComputingMission={handleCompleteComputingMission}
+              onCompleteCreativeMission={handleCompleteCreativeMission}
+              onTriggerConfetti={handleTriggerStudioConfetti}
             />
           )}
         </main>
@@ -791,6 +934,7 @@ export default function App() {
               completedStepIds={progress.completedStepIds}
               completedMissionIds={progress.completedMissionIds}
               completedComputingIds={progress.completedComputingIds}
+              completedCreativeIds={progress.completedCreativeIds}
               stars={progress.stars}
               avatarId={progress.avatarId}
               onSelectAvatar={handleSelectAvatar}
@@ -808,6 +952,7 @@ export default function App() {
                 completedStepIds={progress.completedStepIds}
                 completedMissionIds={progress.completedMissionIds}
                 completedComputingIds={progress.completedComputingIds}
+                completedCreativeIds={progress.completedCreativeIds}
                 stars={progress.stars}
                 avatarId={progress.avatarId}
                 onSelectAvatar={handleSelectAvatar}
