@@ -1,10 +1,13 @@
 import {
   BlockedDetails,
+  ComputingMission,
   EducationalSite,
   FilterStrictness,
   MissionDefinition,
+  SchoolYear,
   SiteId,
 } from '../types/browser';
+import { COMPUTING_MISSIONS } from './computingCurriculum';
 
 export const EDUCATIONAL_SITES: EducationalSite[] = [
   {
@@ -137,6 +140,8 @@ export const EDUCATIONAL_SITES: EducationalSite[] = [
       'africa',
       'europa',
       'asia',
+      'oceania',
+      'australia',
       'antartida',
       'oceano',
       'dia e noite',
@@ -220,13 +225,15 @@ export const EDUCATIONAL_SITES: EducationalSite[] = [
     subject: 'Ciências · Geografia',
     gradeRange: '1º ao 5º ano',
     summary:
-      'Conheça os animais e árvores da Amazônia, do Cerrado, do Pantanal e da Mata Atlântica.',
+      'Conheça os animais, plantas e paisagens dos 6 biomas brasileiros: Amazônia, Cerrado, Caatinga, Mata Atlântica, Pantanal e Pampa.',
     keywords: [
       'biomas',
       'brasil',
       'amazonia',
       'cerrado',
+      'caatinga',
       'pantanal',
+      'pampa',
       'mata atlantica',
       'animais',
       'tucano',
@@ -654,6 +661,41 @@ export interface NavigationResolution {
   title: string;
   searchQuery?: string;
   blockedDetails?: BlockedDetails;
+  targetMissionId?: string;
+}
+
+export function findMissionByCodeOrId(raw: string): ComputingMission | null {
+  const norm = normalizeText(raw).replace(/[^a-z0-9-]/g, '');
+  if (!norm) return null;
+  return (
+    COMPUTING_MISSIONS.find(
+      (m) =>
+        normalizeText(m.id) === norm ||
+        normalizeText(m.code) === norm ||
+        `comp-${normalizeText(m.code)}` === norm
+    ) ?? null
+  );
+}
+
+export function extractMissionFromUrl(rawInput: string): ComputingMission | null {
+  const trimmed = rawInput.trim();
+  // Ex.: https://computacao.escola/trilhas?missao=comp-ef05co02 ou computacao.escola/missao/ef05co02 ou EF05CO02
+  const direct = findMissionByCodeOrId(trimmed);
+  if (direct) return direct;
+
+  const queryMatch = trimmed.match(/[?&]missao=([^&#\s]+)/i);
+  if (queryMatch?.[1]) {
+    const byQuery = findMissionByCodeOrId(decodeURIComponent(queryMatch[1]));
+    if (byQuery) return byQuery;
+  }
+
+  const pathMatch = trimmed.match(/computacao\.escola\/(?:missao|trilhas)\/([a-z0-9-]+)/i);
+  if (pathMatch?.[1]) {
+    const byPath = findMissionByCodeOrId(pathMatch[1]);
+    if (byPath) return byPath;
+  }
+
+  return null;
 }
 
 export function resolveNavigationInput(
@@ -690,10 +732,21 @@ export function resolveNavigationInput(
     }
   }
 
+  // 1.5 Verificar atalho direto para uma missão de computação (código BNCC ou URL computacao.escola/missao/...)
+  const directMission = extractMissionFromUrl(trimmed);
+  if (directMission) {
+    return {
+      siteId: 'trilhas-computacao',
+      url: `https://computacao.escola/trilhas?missao=${directMission.id}`,
+      title: `${directMission.code} · ${directMission.title}`,
+      targetMissionId: directMission.id,
+    };
+  }
+
   // 2. Verificar se corresponde diretamente a um site educativo permitido
   const directSite = EDUCATIONAL_SITES.find((site) => {
     const cleanSiteUrl = normalizeText(site.url.replace('https://', ''));
-    const cleanInput = normalized.replace(/^https?:\/\//, '').replace(/\/$/, '');
+    const cleanInput = normalized.replace(/^https?:\/\//, '').replace(/\/$/, '').split('?')[0];
     return (
       cleanInput === cleanSiteUrl ||
       cleanInput === site.domain ||
@@ -867,3 +920,49 @@ export function searchEducationalSites(query: string, allowedDomains: string[]):
 
   return filtered.map((item) => item.site);
 }
+
+export interface ComputingSearchResult {
+  inYear: ComputingMission[];
+  otherYears: ComputingMission[];
+}
+
+export function searchComputingMissions(
+  query: string,
+  selectedYear: SchoolYear | null,
+  includeAllYears = false
+): ComputingSearchResult {
+  const norm = normalizeText(query);
+  if (!norm) return { inYear: [], otherYears: [] };
+
+  const rawTokens = norm.split(/\s+/).filter(Boolean);
+  const meaningfulTokens = rawTokens.filter((t) => !PT_STOPWORDS.has(t));
+  const terms = meaningfulTokens.length > 0 ? meaningfulTokens : rawTokens;
+
+  const matches = COMPUTING_MISSIONS.filter((mission) => {
+    const haystack = normalizeText(
+      [
+        mission.code,
+        mission.stageSkill,
+        mission.title,
+        mission.objectiveSimple,
+        mission.learningAction,
+        mission.guidedExample.heading,
+        mission.guidedExample.summary,
+        mission.interactiveTask.prompt,
+      ].join(' ')
+    );
+
+    if (haystack.includes(norm)) return true;
+    return terms.every((term) => haystack.includes(term));
+  });
+
+  if (includeAllYears || selectedYear === null) {
+    return { inYear: matches, otherYears: [] };
+  }
+
+  return {
+    inYear: matches.filter((m) => m.year === selectedYear),
+    otherYears: matches.filter((m) => m.year !== selectedYear),
+  };
+}
+

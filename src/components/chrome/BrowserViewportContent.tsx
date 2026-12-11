@@ -20,17 +20,19 @@ import {
   ShieldCheck,
   Trees,
 } from 'lucide-react';
-import { COMPUTING_MISSIONS } from '../../data/computingCurriculum';
+import { COMPUTING_MISSIONS, getMissionsByYear } from '../../data/computingCurriculum';
 import { CREATIVE_MISSIONS } from '../../data/creativeMissions';
 import {
   EDUCATIONAL_SITES,
   SEARCH_SUGGESTIONS,
+  searchComputingMissions,
   searchEducationalSites,
 } from '../../data/safeFilter';
 import {
   BlockedDetails,
   ComputingMission,
   MissionDefinition,
+  SchoolYear,
   SiteId,
 } from '../../types/browser';
 import { CineKidsStudio } from '../cine/CineKidsStudio';
@@ -59,6 +61,16 @@ interface BrowserViewportContentProps {
   blockedDetails?: BlockedDetails;
   allowedDomains: string[];
   muted: boolean;
+  selectedYear: SchoolYear;
+  teacherCatalogMode: boolean;
+  requestedMissionId: string | null;
+  requestedRedo: boolean;
+  onClearRequestedMission: () => void;
+  crossYearNotice: string | null;
+  onDismissCrossYearNotice: () => void;
+  onChangeSchoolYear: () => void;
+  onOpenComputingMission: (missionId: string, redo?: boolean) => void;
+  starsByYear: Record<SchoolYear, number>;
   onNavigate: (input: string) => void;
   onGoBack: () => void;
   canGoBack: boolean;
@@ -76,7 +88,7 @@ interface BrowserViewportContentProps {
   onTriggerConfetti: (title: string, message: string) => void;
 }
 
-const BIOME_CARDS = [
+export const BIOME_CARDS = [
   {
     id: 'amazonia',
     name: 'Amazônia',
@@ -94,6 +106,14 @@ const BIOME_CARDS = [
     fact: 'Suas árvores têm raízes muito profundas para buscar água no solo durante a estação seca.',
   },
   {
+    id: 'caatinga',
+    name: 'Caatinga',
+    region: 'Nordeste do Brasil',
+    animals: 'Asa-branca, tatu-bola, ararinha-azul',
+    plant: 'Mandacaru, juazeiro e xique-xique',
+    fact: 'É um bioma exclusivamente brasileiro, adaptado ao clima semiárido com plantas que guardam água.',
+  },
+  {
     id: 'pantanal',
     name: 'Pantanal',
     region: 'Mato Grosso e Mato Grosso do Sul',
@@ -109,6 +129,14 @@ const BIOME_CARDS = [
     plant: 'Pau-brasil e bromélias',
     fact: 'Abriga milhares de espécies de plantas e animais que só existem nesse bioma.',
   },
+  {
+    id: 'pampa',
+    name: 'Pampa',
+    region: 'Sul do Brasil (Rio Grande do Sul)',
+    animals: 'Quero-quero, graxaim-do-campo, veado-campeiro',
+    plant: 'Gramíneas nativas, figueiras e capões de mata',
+    fact: 'Também chamado de Campos Sulinos, é marcado por vastas coxilhas verdes e grande diversidade de aves.',
+  },
 ];
 
 export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
@@ -117,6 +145,16 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
   blockedDetails,
   allowedDomains,
   muted,
+  selectedYear,
+  teacherCatalogMode,
+  requestedMissionId,
+  requestedRedo,
+  onClearRequestedMission,
+  crossYearNotice,
+  onDismissCrossYearNotice,
+  onChangeSchoolYear,
+  onOpenComputingMission,
+  starsByYear,
   onNavigate,
   onGoBack,
   canGoBack,
@@ -151,14 +189,23 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
     onNavigate(homeQuery);
   };
 
-  // 0. TRILHAS DE COMPUTAÇÃO (1º AO 5º ANO — 41 MISSÕES BNCC + 4 CRIATIVAS)
+  // 0. TRILHAS DE COMPUTAÇÃO (FILTRADA POR ANO NO MODO ALUNO; COMPLETA NO MODO PROFESSOR)
   if (siteId === 'trilhas-computacao') {
     return (
       <ComputingTrackHub
+        selectedYear={selectedYear}
+        teacherCatalogMode={teacherCatalogMode}
+        requestedMissionId={requestedMissionId}
+        requestedRedo={requestedRedo}
+        onClearRequestedMission={onClearRequestedMission}
+        crossYearNotice={crossYearNotice}
+        onDismissCrossYearNotice={onDismissCrossYearNotice}
+        onChangeSchoolYear={onChangeSchoolYear}
         completedComputingIds={completedComputingIds}
         startedComputingIds={startedComputingIds}
         activityDoneIds={computingActivityDoneIds}
         completedCreativeIds={completedCreativeIds}
+        starsByYear={starsByYear}
         onStartMission={onStartComputingMission}
         onCompleteActivity={onCompleteComputingActivity}
         onCompleteMission={onCompleteComputingMission}
@@ -191,22 +238,121 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
     );
   }
 
-  // 1. NOVA GUIA SEGURA
+  // 1. NOVA GUIA SEGURA (concentrada nos desafios do ano escolhido no Modo Aluno; completa no Modo Professor)
   if (siteId === 'nova-guia') {
+    if (!teacherCatalogMode) {
+      const studentYearMissions = getMissionsByYear(selectedYear);
+      const studentYearCompleted = studentYearMissions.filter((m) =>
+        completedComputingIds.includes(m.id)
+      ).length;
+
+      return (
+        <div className="max-w-4xl mx-auto px-4 sm:px-8 py-6 sm:py-10 space-y-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-blue-700">
+              <span className="inline-flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span>Busca Segura · Desafios do {selectedYear}º ano</span>
+              </span>
+              <span className="font-mono tabular-nums font-bold text-emerald-700">
+                {studentYearCompleted} de {studentYearMissions.length} desafios concluídos
+              </span>
+            </div>
+
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900">
+              Desafios do {selectedYear}º ano
+            </h1>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Pesquise uma missão do {selectedYear}º ano abaixo ou volte diretamente para a sua trilha de atividades.
+            </p>
+
+            <form onSubmit={handleHomeSearch} className="flex flex-col sm:flex-row gap-2.5">
+              <div className="relative flex-1">
+                <Search className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={homeQuery}
+                  onChange={(e) => setHomeQuery(e.target.value)}
+                  placeholder={`Buscar nos Desafios do ${selectedYear}º ano...`}
+                  aria-label={`Pesquisar nos desafios do ${selectedYear}º ano`}
+                  className="w-full min-h-[48px] pl-11 pr-4 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 shadow-xs focus:border-blue-600"
+                />
+              </div>
+              <button
+                type="submit"
+                className="min-h-[48px] px-6 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0"
+              >
+                Buscar Seguro
+              </button>
+            </form>
+
+            <div className="flex flex-wrap items-center gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('https://computacao.escola/trilhas')}
+                className="min-h-[48px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 transition-colors"
+              >
+                <Cpu className="w-4 h-4 text-sky-300 shrink-0" />
+                <span>Abrir Desafios do {selectedYear}º ano</span>
+              </button>
+              <button
+                type="button"
+                onClick={onChangeSchoolYear}
+                className="min-h-[48px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-blue-300 bg-blue-50 text-blue-900 text-sm font-bold hover:bg-blue-100 transition-colors"
+              >
+                <span>Trocar ano escolar</span>
+              </button>
+            </div>
+          </div>
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+            <h2 className="font-display text-base font-bold text-slate-900">
+              Atalhos rápidos das suas {studentYearMissions.length} missões ({selectedYear}º ano)
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {studentYearMissions.map((m) => {
+                const done = completedComputingIds.includes(m.id);
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => onOpenComputingMission(m.id, false)}
+                    className={`min-h-[68px] text-left rounded-xl border p-3.5 transition-colors flex items-center justify-between gap-3 ${
+                      done
+                        ? 'border-emerald-300 bg-emerald-50/50 hover:bg-emerald-50'
+                        : 'border-slate-200 bg-slate-50/60 hover:border-blue-400 hover:bg-white'
+                    }`}
+                  >
+                    <div>
+                      <p className="text-[11px] font-mono font-bold text-slate-600">{m.code}</p>
+                      <p className="text-xs sm:text-sm font-bold text-slate-900">{m.title}</p>
+                    </div>
+                    <span className={`text-xs font-bold shrink-0 ${done ? 'text-emerald-700' : 'text-blue-700'}`}>
+                      {done ? '✓ Feita' : 'Abrir →'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      );
+    }
+
     return (
       <div className="max-w-5xl mx-auto px-4 sm:px-8 py-6 sm:py-10 space-y-8">
-        {/* Hero SafeSearch */}
+        {/* Hero SafeSearch (Modo Professor / Catálogo Completo) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
           <div className="lg:col-span-7 flex flex-col justify-center">
             <div className="flex items-center gap-2 text-xs font-semibold text-blue-700">
               <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span>Busca Segura Ativada · Ensino Fundamental 1</span>
+              <span>Busca Segura Ativada · Catálogo Completo (Modo Professor)</span>
             </div>
             <h1 className="mt-2 font-display text-3xl sm:text-4xl font-bold text-slate-900 leading-tight">
               O que você quer descobrir hoje?
             </h1>
             <p className="mt-2 text-sm sm:text-base text-slate-600 max-w-xl leading-relaxed">
-              Pesquise temas de ciências, geografia, matemática e computação, acesse laboratórios interativos e complete missões sem precisar de login.
+              Pesquise temas de ciências, geografia, matemática e computação, acesse laboratórios interativos e oficinas criativas sem precisar de login.
             </p>
 
             {/* Botões principais: Missões de Computação + Estúdio SVG + Cine Kids IA */}
@@ -500,83 +646,200 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
     );
   }
 
-  // 3. RESULTADOS DA BUSCA SEGURA (com sugestões clicáveis em busca vazia ou sem resultado)
+  // 3. RESULTADOS DA BUSCA SEGURA (com filtro rigoroso por ano escolar no Modo Aluno)
   if (siteId === 'busca-resultados') {
     const cleanedQuery = (searchQuery || '').trim();
-    const results = searchEducationalSites(cleanedQuery, allowedDomains);
+    const missionSearch = searchComputingMissions(cleanedQuery, selectedYear, teacherCatalogMode);
+    const siteResults = teacherCatalogMode
+      ? searchEducationalSites(cleanedQuery, allowedDomains)
+      : [];
+
+    const totalVisibleResults = missionSearch.inYear.length + siteResults.length;
+    const otherYearsList = Array.from(
+      new Set(missionSearch.otherYears.map((m) => `${m.year}º ano`))
+    ).sort();
 
     return (
-      <div className="max-w-4xl mx-auto px-4 sm:px-8 py-6 sm:py-8">
+      <div className="max-w-4xl mx-auto px-4 sm:px-8 py-6 sm:py-8 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-200">
           <div>
             <p className="text-xs font-semibold text-emerald-700 flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4" />
-              <span>Busca Segura Ativa · Apenas sites verificados para crianças</span>
+              <span>
+                {teacherCatalogMode
+                  ? 'Busca Segura Ativa · Catálogo Completo (Modo Professor)'
+                  : `Busca Segura Ativa · Filtrada para Desafios do ${selectedYear}º ano`}
+              </span>
             </p>
             <h1 className="mt-1 font-display text-xl sm:text-2xl font-bold text-slate-900">
               {cleanedQuery ? `Resultados para “${cleanedQuery}”` : 'Escolha um tema para pesquisar'}
             </h1>
           </div>
           <span className="text-xs font-mono tabular-nums text-slate-500">
-            {results.length} {results.length === 1 ? 'resultado' : 'resultados'}
+            {totalVisibleResults} {totalVisibleResults === 1 ? 'resultado' : 'resultados'}
           </span>
         </div>
 
-        {results.length === 0 ? (
-          <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
-            <h2 className="font-display text-lg font-bold text-slate-900">
-              {cleanedQuery
-                ? `Não encontramos “${cleanedQuery}” nos portais escolares`
-                : 'A busca está vazia — experimente uma das sugestões abaixo'}
+        {/* Aviso quando o termo pesquisado pertence a outro ano escolar no Modo Aluno */}
+        {!teacherCatalogMode && missionSearch.otherYears.length > 0 && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-5 space-y-3"
+          >
+            <h2 className="font-display text-base sm:text-lg font-bold text-amber-950">
+              “{cleanedQuery}” faz parte de outro ano escolar ({otherYearsList.join(', ')})
             </h2>
-            <p className="text-sm text-slate-600">
-              Clique em uma sugestão escolar para abrir os resultados imediatamente:
+            <p className="text-xs sm:text-sm text-amber-900 leading-relaxed">
+              Você está nos <strong>Desafios do {selectedYear}º ano</strong>. Para manter sua trilha organizada, exibimos aqui apenas as missões do {selectedYear}º ano.
             </p>
-            <div className="flex flex-wrap gap-2">
-              {SEARCH_SUGGESTIONS.map((suggestion) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  onClick={() => onNavigate(suggestion)}
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-xs sm:text-sm font-semibold text-blue-900 transition-colors"
-                >
-                  {suggestion}
-                </button>
-              ))}
-            </div>
-            <div className="pt-2">
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
               <button
                 type="button"
-                onClick={() => onNavigate('chrome://nova-guia')}
-                className="min-h-[44px] px-5 py-2 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800"
+                onClick={() => onNavigate('https://computacao.escola/trilhas')}
+                className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-700 text-white text-xs sm:text-sm font-bold hover:bg-blue-800"
               >
-                Ver Todos os Portais
+                <ArrowLeft className="w-4 h-4" />
+                <span>Voltar para Desafios do {selectedYear}º ano</span>
+              </button>
+              <button
+                type="button"
+                onClick={onChangeSchoolYear}
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-amber-300 bg-white text-amber-950 text-xs sm:text-sm font-bold hover:bg-amber-100"
+              >
+                Trocar ano escolar
               </button>
             </div>
           </div>
-        ) : (
-          <div className="mt-5 space-y-4">
-            {results.map((site) => (
-              <div
-                key={site.id}
-                className="rounded-xl border border-slate-200 bg-white p-4 hover:border-blue-300 transition-colors"
-              >
-                <div className="flex items-center gap-2 text-xs text-slate-500 font-mono">
-                  <Lock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>{site.url}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-sans">{site.subject}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onNavigate(site.url)}
-                  className="mt-1 text-left font-display text-lg font-bold text-blue-700 hover:underline"
+        )}
+
+        {/* Missões encontradas no ano permitido */}
+        {missionSearch.inYear.length > 0 && (
+          <section className="space-y-3">
+            <h2 className="font-display text-sm font-bold uppercase tracking-wide text-slate-600">
+              {teacherCatalogMode
+                ? 'Missões de Computação (1º ao 5º ano)'
+                : `Missões dos Desafios do ${selectedYear}º ano`}
+            </h2>
+            <div className="space-y-3">
+              {missionSearch.inYear.map((mission) => {
+                const done = completedComputingIds.includes(mission.id);
+                return (
+                  <div
+                    key={mission.id}
+                    className="rounded-xl border border-slate-200 bg-white p-4 hover:border-blue-300 transition-colors flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 text-xs text-slate-500 font-mono">
+                        <Lock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span>{mission.code}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-sans font-semibold text-blue-800">{mission.year}º ano</span>
+                        {done && (
+                          <span className="font-sans font-bold text-emerald-700">· Concluída ✓</span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onOpenComputingMission(mission.id, false)}
+                        className="text-left font-display text-lg font-bold text-blue-700 hover:underline"
+                      >
+                        {mission.title}
+                      </button>
+                      <p className="text-xs sm:text-sm text-slate-600">{mission.objectiveSimple}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onOpenComputingMission(mission.id, false)}
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-blue-700 text-white text-xs font-bold hover:bg-blue-800 shrink-0"
+                    >
+                      Abrir missão
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Sites educativos (exibidos no Modo Professor) */}
+        {siteResults.length > 0 && (
+          <section className="space-y-3">
+            <h2 className="font-display text-sm font-bold uppercase tracking-wide text-slate-600">
+              Portais, Oficinas e Laboratórios
+            </h2>
+            <div className="space-y-3">
+              {siteResults.map((site) => (
+                <div
+                  key={site.id}
+                  className="rounded-xl border border-slate-200 bg-white p-4 hover:border-blue-300 transition-colors"
                 >
-                  {site.title}
-                </button>
-                <p className="mt-1 text-sm text-slate-600">{site.summary}</p>
+                  <div className="flex items-center gap-2 text-xs text-slate-500 font-mono">
+                    <Lock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span>{site.url}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-sans">{site.subject}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate(site.url)}
+                    className="mt-1 text-left font-display text-lg font-bold text-blue-700 hover:underline"
+                  >
+                    {site.title}
+                  </button>
+                  <p className="mt-1 text-sm text-slate-600">{site.summary}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Nenhum resultado no ano atual */}
+        {totalVisibleResults === 0 && missionSearch.otherYears.length === 0 && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
+            <h2 className="font-display text-lg font-bold text-slate-900">
+              {cleanedQuery
+                ? `Não encontramos “${cleanedQuery}” ${teacherCatalogMode ? 'nos portais escolares' : `nos Desafios do ${selectedYear}º ano`}`
+                : 'A busca está vazia — experimente uma das opções abaixo'}
+            </h2>
+            {teacherCatalogMode ? (
+              <div className="flex flex-wrap gap-2">
+                {SEARCH_SUGGESTIONS.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    onClick={() => onNavigate(suggestion)}
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-xs sm:text-sm font-semibold text-blue-900 transition-colors"
+                  >
+                    {suggestion}
+                  </button>
+                ))}
               </div>
-            ))}
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {getMissionsByYear(selectedYear).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => onOpenComputingMission(m.id, false)}
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-xs font-semibold text-blue-900 transition-colors"
+                  >
+                    {m.code}: {m.title}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() =>
+                  onNavigate(teacherCatalogMode ? 'chrome://nova-guia' : 'https://computacao.escola/trilhas')
+                }
+                className="min-h-[44px] px-5 py-2 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800"
+              >
+                {teacherCatalogMode ? 'Ver Todos os Portais' : `Voltar para Desafios do ${selectedYear}º ano`}
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -719,7 +982,7 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
           <span>
             Continentes visitados:{' '}
             <span className="font-mono tabular-nums font-bold text-sky-600">
-              {inspectedContinents.length}/5
+              {inspectedContinents.length}/6
             </span>
           </span>
         }

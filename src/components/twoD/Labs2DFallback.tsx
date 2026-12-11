@@ -533,6 +533,7 @@ const CONTINENTS_2D: { id: ContinentKey; label: string; x: number; y: number; fa
   { id: 'europa', label: 'Europa', x: 245, y: 88, fact: 'Continente no hemisfério norte ligado por terra à Ásia.' },
   { id: 'africa', label: 'África', x: 252, y: 150, fact: 'Berço da humanidade, cortada pela Linha do Equador.' },
   { id: 'asia', label: 'Ásia', x: 342, y: 104, fact: 'Maior continente em área e população do planeta Terra.' },
+  { id: 'oceania', label: 'Oceania', x: 382, y: 184, fact: 'Reúne Austrália, Nova Zelândia e milhares de ilhas no Oceano Pacífico, lar de cangurus e coalas.' },
   { id: 'antartida', label: 'Antártida', x: 245, y: 238, fact: 'Continente gelado no Polo Sul dedicado à pesquisa científica.' },
 ];
 
@@ -563,6 +564,7 @@ export const EarthGlobe2D: React.FC<{
             <ellipse cx="245" cy="88" rx="30" ry="20" fill="#22c55e" />
             <ellipse cx="252" cy="155" rx="36" ry="44" fill="#65a30d" />
             <ellipse cx="342" cy="108" rx="58" ry="36" fill="#16a34a" />
+            <ellipse cx="382" cy="184" rx="28" ry="19" fill="#84cc16" />
             <rect x="120" y="226" width="240" height="24" rx="12" fill="#e2e8f0" />
 
             {/* Faixa de Noite (rotação) */}

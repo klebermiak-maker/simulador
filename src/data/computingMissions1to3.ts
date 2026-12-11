@@ -88,6 +88,10 @@ export const COMPUTING_MISSIONS_1_TO_3: ComputingMission[] = [
         { id: 'caderno', text: 'COLOCAR O CADERNO DENTRO' },
       ],
       correctOrderIds: ['abrir', 'caderno', 'estojo', 'fechar'],
+      acceptedOrderIds: [
+        ['abrir', 'caderno', 'estojo', 'fechar'],
+        ['abrir', 'estojo', 'caderno', 'fechar'],
+      ],
       successMessage: 'EXCELENTE! A MOCHILA FICOU PRONTA NA ORDEM CERTA.',
     },
     challenge: {
@@ -159,32 +163,33 @@ export const COMPUTING_MISSIONS_1_TO_3: ComputingMission[] = [
     objectiveSimple: 'Reconhecer a mesma informação em diferentes formas (texto, pictograma e áudio) e simular guardar e enviar.',
     learningAction: 'Ouvir e comparar o aviso nos três formatos, guardar o aviso na pasta simulada e enviá-lo à turma.',
     illustrationId: 'notice-formats',
-    illustrationAlt: 'Ilustração mostrando o mesmo aviso escolar de recreio em texto escrito, desenho de sino e ícone de alto-falante.',
+    illustrationAlt:
+      'Ilustração mostrando o mesmo aviso da aula de Ciências no jardim em texto escrito, pictograma de folha verde com lupa e sol, e ícone de alto-falante.',
     starsReward: 20,
     guidedExample: {
       heading: 'EXEMPLO GUIADO: MESMA MENSAGEM, FORMAS DIFERENTES',
-      summary: 'UM AVISO DA ESCOLA PODE SER LIDO EM TEXTO, VISTO EM DESENHO OU OUVIDO EM ÁUDIO.',
+      summary: 'O AVISO DA AULA DE CIÊNCIAS NO JARDIM PODE SER LIDO EM TEXTO, VISTO EM DESENHO OU OUVIDO EM ÁUDIO:',
       steps: [
-        '1. TEXTO: HORA DO RECREIO.',
-        '2. DESENHO (PICTOGRAMA): SINO E BOLA NO PÁTIO.',
-        '3. ÁUDIO: VOZ AVISANDO QUE É HORA DO RECREIO.',
+        '1. TEXTO: HOJE TEM AULA DE CIÊNCIAS NO JARDIM DA ESCOLA.',
+        '2. DESENHO (PICTOGRAMA): FOLHA VERDE, LUPA E SOL NO JARDIM.',
+        '3. ÁUDIO: VOZ AVISANDO QUE HOJE TEM AULA DE CIÊNCIAS NO JARDIM.',
       ],
       speechText:
-        'Exemplo guiado: Um aviso da escola pode ser lido em texto, visto em desenho ou ouvido em áudio. Todos trazem a mesma informação.',
+        'Exemplo guiado: O aviso da aula de Ciências no jardim da escola pode ser lido em texto, visto em pictograma com folha verde, lupa e sol, ou ouvido em áudio. Todos trazem a mesma informação.',
     },
     interactiveTask: {
       kind: 'info-formats',
-      prompt: 'VEJA O AVISO EM TEXTO, DESENHO E ÁUDIO. DEPOIS TOQUE EM GUARDAR E ENVIAR O AVISO:',
+      prompt: 'VEJA O AVISO DA AULA DE CIÊNCIAS NO JARDIM EM TEXTO, DESENHO E ÁUDIO. DEPOIS TOQUE EM GUARDAR E ENVIAR O AVISO:',
       messageText: 'HOJE TEM AULA DE CIÊNCIAS NO JARDIM DA ESCOLA.',
-      pictogramLabel: 'DESENHO: FOLHA VERDE + LUPA + SOL',
-      audioScript: 'Atenção turma! Hoje tem aula de ciências no jardim da escola.',
+      pictogramLabel: 'DESENHO: FOLHA VERDE + LUPA + SOL NO JARDIM',
+      audioScript: 'Atenção turma! Hoje tem aula de Ciências no jardim da escola.',
       question: 'OS TRÊS FORMATOS (TEXTO, DESENHO E ÁUDIO) PASSAM A MESMA INFORMAÇÃO?',
       options: [
-        'SIM, TODOS AVISAM SOBRE A AULA NO JARDIM',
+        'SIM, TODOS AVISAM SOBRE A AULA DE CIÊNCIAS NO JARDIM',
         'NÃO, CADA UM FALA DE UM ASSUNTO DIFERENTE',
       ],
       correctIndex: 0,
-      successMessage: 'MUITO BEM! VOCÊ RECONHECEU, GUARDOU E ENVIOU O AVISO NA SIMULAÇÃO.',
+      successMessage: 'MUITO BEM! VOCÊ RECONHECEU, GUARDOU E ENVIOU O AVISO DA AULA DE CIÊNCIAS NO JARDIM.',
     },
     challenge: {
       question: 'QUAL FORMA AJUDA QUEM AINDA ESTÁ APRENDENDO A LER A ENTENDER UM AVISO?',

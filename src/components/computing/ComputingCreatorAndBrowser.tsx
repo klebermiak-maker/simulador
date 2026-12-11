@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -12,11 +12,20 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
 import { InteractiveActivityConfig } from '../../types/browser';
+import {
+  countPaintedPixels,
+  createEmptyGrid,
+  deserializeRgbGrid,
+  serializeRgbGrid,
+} from '../../utils/rgbGridCodec';
 
 interface AdvancedActivityProps {
   config: InteractiveActivityConfig;
+  initialDraftState?: Record<string, unknown>;
+  onDraftStateChange?: (state: Record<string, unknown>) => void;
   onSolved: (message: string) => void;
   onAnnounce: (msg: string) => void;
 }
@@ -27,25 +36,62 @@ interface AdvancedActivityProps {
 const BrowserResearchActivity: React.FC<{
   targetKeyword: string;
   successMessage: string;
+  initialDraftState?: Record<string, unknown>;
+  onDraftStateChange?: (state: Record<string, unknown>) => void;
   onSolved: (msg: string) => void;
   onAnnounce: (msg: string) => void;
-}> = ({ targetKeyword, successMessage, onSolved, onAnnounce }) => {
-  const [browserStyle, setBrowserStyle] = useState<'classico' | 'escolar-compacto'>('classico');
-  const [activeTabIdx, setActiveTabIdx] = useState(0);
-  const [hasSecondTab, setHasSecondTab] = useState(false);
+}> = ({ targetKeyword, successMessage, initialDraftState, onDraftStateChange, onSolved, onAnnounce }) => {
+  const [browserStyle, setBrowserStyle] = useState<'classico' | 'escolar-compacto'>(
+    (initialDraftState?.browserStyle as 'classico' | 'escolar-compacto') ?? 'classico'
+  );
+  const [activeTabIdx, setActiveTabIdx] = useState<number>(
+    typeof initialDraftState?.activeTabIdx === 'number' ? initialDraftState.activeTabIdx : 0
+  );
+  const [hasSecondTab, setHasSecondTab] = useState<boolean>(
+    Boolean(initialDraftState?.hasSecondTab)
+  );
 
-  const [tab1Query, setTab1Query] = useState('');
-  const [tab1View, setTab1View] = useState<'busca' | 'lista' | 'artigo'>('busca');
-  const [tab2Query, setTab2Query] = useState('');
-  const [tab2View, setTab2View] = useState<'busca' | 'lista' | 'artigo'>('busca');
+  const [tab1Query, setTab1Query] = useState<string>(
+    typeof initialDraftState?.tab1Query === 'string' ? initialDraftState.tab1Query : ''
+  );
+  const [tab1View, setTab1View] = useState<'busca' | 'lista' | 'artigo'>(
+    (initialDraftState?.tab1View as 'busca' | 'lista' | 'artigo') ?? 'busca'
+  );
+  const [tab2Query, setTab2Query] = useState<string>(
+    typeof initialDraftState?.tab2Query === 'string' ? initialDraftState.tab2Query : ''
+  );
+  const [tab2View, setTab2View] = useState<'busca' | 'lista' | 'artigo'>(
+    (initialDraftState?.tab2View as 'busca' | 'lista' | 'artigo') ?? 'busca'
+  );
 
-  const [stepsDone, setStepsDone] = useState({
-    searchedSchool: false,
-    openedResult: false,
-    returnedToList: false,
-    switchedInterface: false,
-    consultedEncyclopediaNewTab: false,
-  });
+  const [stepsDone, setStepsDone] = useState(
+    (initialDraftState?.stepsDone as {
+      searchedSchool: boolean;
+      openedResult: boolean;
+      returnedToList: boolean;
+      switchedInterface: boolean;
+      consultedEncyclopediaNewTab: boolean;
+    }) ?? {
+      searchedSchool: false,
+      openedResult: false,
+      returnedToList: false,
+      switchedInterface: false,
+      consultedEncyclopediaNewTab: false,
+    }
+  );
+
+  useEffect(() => {
+    onDraftStateChange?.({
+      browserStyle,
+      activeTabIdx,
+      hasSecondTab,
+      tab1Query,
+      tab1View,
+      tab2Query,
+      tab2View,
+      stepsDone,
+    });
+  }, [browserStyle, activeTabIdx, hasSecondTab, tab1Query, tab1View, tab2Query, tab2View, stepsDone, onDraftStateChange]);
 
   const checkAllDone = (next: typeof stepsDone) => {
     if (
@@ -342,26 +388,73 @@ const DigitalCreatorActivity: React.FC<{
   mode: 'two-formats' | 'text-and-slides' | 'license-credits' | 'work-before-after';
   theme: string;
   successMessage: string;
+  initialDraftState?: Record<string, unknown>;
+  onDraftStateChange?: (state: Record<string, unknown>) => void;
   onSolved: (msg: string) => void;
   onAnnounce: (msg: string) => void;
-}> = ({ mode, theme, successMessage, onSolved, onAnnounce }) => {
+}> = ({ mode, theme, successMessage, initialDraftState, onDraftStateChange, onSolved, onAnnounce }) => {
   // EF03CO08
-  const [cardTitle, setCardTitle] = useState('Feche a torneira ao escovar os dentes!');
-  const [cardIcon, setCardIcon] = useState<'gota' | 'folha' | 'planeta'>('gota');
-  const [storyScene1, setStoryScene1] = useState('A turma percebeu uma torneira pingando no pátio.');
-  const [storyScene2, setStoryScene2] = useState('Eles fecharam o registro e avisaram a equipe da escola.');
-  const [storyScene3, setStoryScene3] = useState('A escola economizou água e criou cartazes educativos!');
-  const [previewOpened, setPreviewOpened] = useState(false);
+  const [cardTitle, setCardTitle] = useState<string>(
+    typeof initialDraftState?.cardTitle === 'string'
+      ? initialDraftState.cardTitle
+      : 'Feche a torneira ao escovar os dentes!'
+  );
+  const [cardIcon, setCardIcon] = useState<'gota' | 'folha' | 'planeta'>(
+    (initialDraftState?.cardIcon as 'gota' | 'folha' | 'planeta') ?? 'gota'
+  );
+  const [storyScene1, setStoryScene1] = useState<string>(
+    typeof initialDraftState?.storyScene1 === 'string'
+      ? initialDraftState.storyScene1
+      : 'A turma percebeu uma torneira pingando no pátio.'
+  );
+  const [storyScene2, setStoryScene2] = useState<string>(
+    typeof initialDraftState?.storyScene2 === 'string'
+      ? initialDraftState.storyScene2
+      : 'Eles fecharam o registro e avisaram a equipe da escola.'
+  );
+  const [storyScene3, setStoryScene3] = useState<string>(
+    typeof initialDraftState?.storyScene3 === 'string'
+      ? initialDraftState.storyScene3
+      : 'A escola economizou água e criou cartazes educativos!'
+  );
+  const [previewOpened, setPreviewOpened] = useState<boolean>(
+    Boolean(initialDraftState?.previewOpened)
+  );
+  const [validationError, setValidationError] = useState('');
+
+  // Refs para focar o primeiro campo vazio
+  const cardTitleRef = useRef<HTMLInputElement | null>(null);
+  const scene1Ref = useRef<HTMLInputElement | null>(null);
+  const scene2Ref = useRef<HTMLInputElement | null>(null);
+  const scene3Ref = useRef<HTMLInputElement | null>(null);
+  const noticeTitleRef = useRef<HTMLInputElement | null>(null);
+  const noticeBodyRef = useRef<HTMLTextAreaElement | null>(null);
 
   // EF04CO06
-  const [noticeTitle, setNoticeTitle] = useState('Aviso: Semana da Reciclagem');
-  const [noticeBody, setNoticeBody] = useState('Tragam papel e garrafas limpas na sexta-feira às 9h.');
-  const [slideOrder, setSlideOrder] = useState([
-    'Slide 2: Separar papel, plástico e orgânicos',
-    'Slide 1: Capa — Semana da Reciclagem na Escola',
-    'Slide 3: Encerramento — Vamos cuidar do planeta!',
-  ]);
-  const [activeSlidePreview, setActiveSlidePreview] = useState(0);
+  const [noticeTitle, setNoticeTitle] = useState<string>(
+    typeof initialDraftState?.noticeTitle === 'string'
+      ? initialDraftState.noticeTitle
+      : 'Aviso: Semana da Reciclagem'
+  );
+  const [noticeBody, setNoticeBody] = useState<string>(
+    typeof initialDraftState?.noticeBody === 'string'
+      ? initialDraftState.noticeBody
+      : 'Tragam papel e garrafas limpas na sexta-feira às 9h.'
+  );
+  const [slideOrder, setSlideOrder] = useState<string[]>(
+    Array.isArray(initialDraftState?.slideOrder)
+      ? (initialDraftState.slideOrder as string[])
+      : [
+          'Slide 2: Separar papel, plástico e orgânicos',
+          'Slide 1: Capa — Semana da Reciclagem na Escola',
+          'Slide 3: Encerramento — Vamos cuidar do planeta!',
+        ]
+  );
+  const [activeSlidePreview, setActiveSlidePreview] = useState<number>(
+    typeof initialDraftState?.activeSlidePreview === 'number'
+      ? initialDraftState.activeSlidePreview
+      : 0
+  );
 
   // EF05CO09
   const LICENSE_RESOURCES = [
@@ -370,14 +463,95 @@ const DigitalCreatorActivity: React.FC<{
     { id: 'txt-ok', type: 'Texto', title: 'Resumo sobre o Cerrado', author: 'Enciclopédia Aberta Escolar', license: 'Domínio Público Educativo', allowed: true },
     { id: 'aud-ok', type: 'Áudio', title: 'Som de pássaros na mata', author: 'Projeto Sons Livres', license: 'CC BY-SA (livre com crédito)', allowed: true },
   ];
-  const [pickedResources, setPickedResources] = useState<string[]>([]);
+  const [pickedResources, setPickedResources] = useState<string[]>(
+    Array.isArray(initialDraftState?.pickedResources)
+      ? (initialDraftState.pickedResources as string[])
+      : []
+  );
   const [licenseFeedback, setLicenseFeedback] = useState('');
 
   // EF05CO10
-  const [selectedBenefit, setSelectedBenefit] = useState('');
-  const [selectedChallenge, setSelectedChallenge] = useState('');
+  const [selectedBenefit, setSelectedBenefit] = useState<string>(
+    typeof initialDraftState?.selectedBenefit === 'string' ? initialDraftState.selectedBenefit : ''
+  );
+  const [selectedChallenge, setSelectedChallenge] = useState<string>(
+    typeof initialDraftState?.selectedChallenge === 'string' ? initialDraftState.selectedChallenge : ''
+  );
+
+  useEffect(() => {
+    onDraftStateChange?.({
+      cardTitle,
+      cardIcon,
+      storyScene1,
+      storyScene2,
+      storyScene3,
+      previewOpened,
+      noticeTitle,
+      noticeBody,
+      slideOrder,
+      activeSlidePreview,
+      pickedResources,
+      selectedBenefit,
+      selectedChallenge,
+    });
+  }, [
+    cardTitle,
+    cardIcon,
+    storyScene1,
+    storyScene2,
+    storyScene3,
+    previewOpened,
+    noticeTitle,
+    noticeBody,
+    slideOrder,
+    activeSlidePreview,
+    pickedResources,
+    selectedBenefit,
+    selectedChallenge,
+    onDraftStateChange,
+  ]);
 
   if (mode === 'two-formats') {
+    const handleGenerateTwoFormats = () => {
+      if (!cardTitle.trim()) {
+        const msg = 'Complete primeiro o campo “Frase principal do cartão” antes de continuar.';
+        setValidationError(msg);
+        setPreviewOpened(false);
+        onAnnounce(msg);
+        cardTitleRef.current?.focus();
+        return;
+      }
+      if (!storyScene1.trim()) {
+        const msg = 'Complete primeiro o campo “Cena 1 (Início)” da história antes de continuar.';
+        setValidationError(msg);
+        setPreviewOpened(false);
+        onAnnounce(msg);
+        scene1Ref.current?.focus();
+        return;
+      }
+      if (!storyScene2.trim()) {
+        const msg = 'Complete primeiro o campo “Cena 2 (Ação)” da história antes de continuar.';
+        setValidationError(msg);
+        setPreviewOpened(false);
+        onAnnounce(msg);
+        scene2Ref.current?.focus();
+        return;
+      }
+      if (!storyScene3.trim()) {
+        const msg = 'Complete primeiro o campo “Cena 3 (Final)” da história antes de continuar.';
+        setValidationError(msg);
+        setPreviewOpened(false);
+        onAnnounce(msg);
+        scene3Ref.current?.focus();
+        return;
+      }
+
+      setValidationError('');
+      setPreviewOpened(true);
+      onAnnounce('Prévia dos dois formatos digitais aberta com sucesso.');
+      onSolved(successMessage);
+    };
+
     return (
       <div className="space-y-4">
         <p className="text-xs font-semibold text-slate-600">Tema: {theme}</p>
@@ -385,11 +559,16 @@ const DigitalCreatorActivity: React.FC<{
           <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
             <h4 className="font-display text-sm font-bold text-slate-900">Formato 1: Cartão Visual</h4>
             <label className="block text-xs font-semibold text-slate-700">
-              Escolha ou edite a frase principal:
+              Frase principal do cartão (obrigatório):
               <input
+                ref={cardTitleRef}
                 type="text"
                 value={cardTitle}
-                onChange={(e) => setCardTitle(e.target.value)}
+                onChange={(e) => {
+                  setCardTitle(e.target.value);
+                  setValidationError('');
+                }}
+                aria-invalid={!cardTitle.trim()}
                 className="mt-1 w-full min-h-[40px] rounded-lg border border-slate-300 px-3 text-xs"
               />
             </label>
@@ -412,42 +591,62 @@ const DigitalCreatorActivity: React.FC<{
           <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
             <h4 className="font-display text-sm font-bold text-slate-900">Formato 2: História em 3 Cenas</h4>
             <label className="block text-xs text-slate-700">
-              Cena 1 (Início):
+              Cena 1 (Início — obrigatório):
               <input
+                ref={scene1Ref}
                 type="text"
                 value={storyScene1}
-                onChange={(e) => setStoryScene1(e.target.value)}
+                onChange={(e) => {
+                  setStoryScene1(e.target.value);
+                  setValidationError('');
+                }}
+                aria-invalid={!storyScene1.trim()}
                 className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 px-2.5 text-xs"
               />
             </label>
             <label className="block text-xs text-slate-700">
-              Cena 2 (Ação):
+              Cena 2 (Ação — obrigatório):
               <input
+                ref={scene2Ref}
                 type="text"
                 value={storyScene2}
-                onChange={(e) => setStoryScene2(e.target.value)}
+                onChange={(e) => {
+                  setStoryScene2(e.target.value);
+                  setValidationError('');
+                }}
+                aria-invalid={!storyScene2.trim()}
                 className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 px-2.5 text-xs"
               />
             </label>
             <label className="block text-xs text-slate-700">
-              Cena 3 (Final):
+              Cena 3 (Final — obrigatório):
               <input
+                ref={scene3Ref}
                 type="text"
                 value={storyScene3}
-                onChange={(e) => setStoryScene3(e.target.value)}
+                onChange={(e) => {
+                  setStoryScene3(e.target.value);
+                  setValidationError('');
+                }}
+                aria-invalid={!storyScene3.trim()}
                 className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 px-2.5 text-xs"
               />
             </label>
           </div>
         </div>
 
+        {validationError && (
+          <p
+            role="alert"
+            className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-800"
+          >
+            {validationError}
+          </p>
+        )}
+
         <button
           type="button"
-          onClick={() => {
-            setPreviewOpened(true);
-            onAnnounce('Prévia dos dois formatos digitais aberta com sucesso.');
-            onSolved(successMessage);
-          }}
+          onClick={handleGenerateTwoFormats}
           className="min-h-[44px] px-5 py-2 rounded-xl bg-blue-700 text-white text-xs sm:text-sm font-semibold hover:bg-blue-800"
         >
           Gerar Prévia dos Dois Formatos
@@ -481,11 +680,41 @@ const DigitalCreatorActivity: React.FC<{
       const copy = [...slideOrder];
       [copy[index], copy[target]] = [copy[target], copy[index]];
       setSlideOrder(copy);
+      setValidationError('');
     };
     const isOrderedCorrectly =
       slideOrder[0].startsWith('Slide 1') &&
       slideOrder[1].startsWith('Slide 2') &&
       slideOrder[2].startsWith('Slide 3');
+
+    const handlePreviewTextAndSlides = () => {
+      if (!noticeTitle.trim()) {
+        const msg = 'Complete primeiro o campo “Título do aviso” antes de gerar a prévia.';
+        setValidationError(msg);
+        setPreviewOpened(false);
+        onAnnounce(msg);
+        noticeTitleRef.current?.focus();
+        return;
+      }
+      if (!noticeBody.trim()) {
+        const msg = 'Complete primeiro o campo “Texto do aviso” antes de gerar a prévia.';
+        setValidationError(msg);
+        setPreviewOpened(false);
+        onAnnounce(msg);
+        noticeBodyRef.current?.focus();
+        return;
+      }
+      if (!isOrderedCorrectly) {
+        const msg = 'Organize os slides na ordem 1, 2 e 3 antes de gerar a prévia final.';
+        setValidationError(msg);
+        setPreviewOpened(false);
+        onAnnounce(msg);
+        return;
+      }
+      setValidationError('');
+      setPreviewOpened(true);
+      onSolved(successMessage);
+    };
 
     return (
       <div className="space-y-4">
@@ -496,20 +725,30 @@ const DigitalCreatorActivity: React.FC<{
               Editor de Texto (Aviso Escolar)
             </h4>
             <label className="block text-xs font-semibold text-slate-700">
-              Título do aviso:
+              Título do aviso (obrigatório):
               <input
+                ref={noticeTitleRef}
                 type="text"
                 value={noticeTitle}
-                onChange={(e) => setNoticeTitle(e.target.value)}
+                onChange={(e) => {
+                  setNoticeTitle(e.target.value);
+                  setValidationError('');
+                }}
+                aria-invalid={!noticeTitle.trim()}
                 className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 px-2.5 text-xs"
               />
             </label>
             <label className="block text-xs font-semibold text-slate-700">
-              Texto do aviso:
+              Texto do aviso (obrigatório):
               <textarea
+                ref={noticeBodyRef}
                 rows={3}
                 value={noticeBody}
-                onChange={(e) => setNoticeBody(e.target.value)}
+                onChange={(e) => {
+                  setNoticeBody(e.target.value);
+                  setValidationError('');
+                }}
+                aria-invalid={!noticeBody.trim()}
                 className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-xs"
               />
             </label>
@@ -525,6 +764,7 @@ const DigitalCreatorActivity: React.FC<{
                     <button
                       type="button"
                       disabled={idx === 0}
+                      aria-label={`Subir ${slide}`}
                       onClick={() => moveSlide(idx, -1)}
                       className="min-h-[34px] px-2 rounded-md border border-slate-300 bg-white text-xs font-semibold disabled:opacity-35"
                     >
@@ -533,6 +773,7 @@ const DigitalCreatorActivity: React.FC<{
                     <button
                       type="button"
                       disabled={idx === slideOrder.length - 1}
+                      aria-label={`Descer ${slide}`}
                       onClick={() => moveSlide(idx, 1)}
                       className="min-h-[34px] px-2 rounded-md border border-slate-300 bg-white text-xs font-semibold disabled:opacity-35"
                     >
@@ -545,16 +786,18 @@ const DigitalCreatorActivity: React.FC<{
           </div>
         </div>
 
+        {validationError && (
+          <p
+            role="alert"
+            className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-800"
+          >
+            {validationError}
+          </p>
+        )}
+
         <button
           type="button"
-          onClick={() => {
-            if (!isOrderedCorrectly) {
-              onAnnounce('Organize os slides na ordem 1, 2 e 3 antes de gerar a prévia final.');
-              return;
-            }
-            setPreviewOpened(true);
-            onSolved(successMessage);
-          }}
+          onClick={handlePreviewTextAndSlides}
           className="min-h-[44px] px-5 py-2 rounded-xl bg-blue-700 text-white text-xs sm:text-sm font-semibold hover:bg-blue-800"
         >
           Ver Prévia do Aviso e dos Slides
@@ -765,18 +1008,44 @@ const PixelRgbActivity: React.FC<{
   gridSize: number;
   targetCode: string;
   successMessage: string;
+  initialDraftState?: Record<string, unknown>;
+  onDraftStateChange?: (state: Record<string, unknown>) => void;
   onSolved: (msg: string) => void;
   onAnnounce: (msg: string) => void;
-}> = ({ mode, gridSize, targetCode, successMessage, onSolved, onAnnounce }) => {
-  const emptyGrid = () => Array.from({ length: gridSize }, () => Array(gridSize).fill(''));
-  const [grid, setGrid] = useState<string[][]>(emptyGrid);
-  const [savedCode, setSavedCode] = useState<string>('');
-  const [rgb, setRgb] = useState({ r: 37, g: 99, b: 235 });
-  const [didReconstruct, setDidReconstruct] = useState(false);
+}> = ({ mode, gridSize, targetCode, successMessage, initialDraftState, onDraftStateChange, onSolved, onAnnounce }) => {
+  const [grid, setGrid] = useState<string[][]>(() =>
+    Array.isArray(initialDraftState?.grid)
+      ? (initialDraftState.grid as string[][])
+      : createEmptyGrid(gridSize)
+  );
+  const [savedCode, setSavedCode] = useState<string>(
+    typeof initialDraftState?.savedCode === 'string' ? initialDraftState.savedCode : ''
+  );
+  const [rgb, setRgb] = useState<{ r: number; g: number; b: number }>(() => {
+    const savedRgb = initialDraftState?.rgb as { r?: number; g?: number; b?: number } | undefined;
+    if (savedRgb && typeof savedRgb.r === 'number' && typeof savedRgb.g === 'number' && typeof savedRgb.b === 'number') {
+      return { r: savedRgb.r, g: savedRgb.g, b: savedRgb.b };
+    }
+    return { r: 37, g: 99, b: 235 };
+  });
+  const [didReconstruct, setDidReconstruct] = useState<boolean>(
+    Boolean(initialDraftState?.didReconstruct)
+  );
+  const [feedbackError, setFeedbackError] = useState('');
+
+  useEffect(() => {
+    onDraftStateChange?.({
+      grid,
+      savedCode,
+      rgb,
+      didReconstruct,
+    });
+  }, [grid, savedCode, rgb, didReconstruct, onDraftStateChange]);
 
   const activeHex = `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`;
 
   const toggleCell = (r: number, c: number) => {
+    setFeedbackError('');
     setGrid((prev) =>
       prev.map((row, ri) =>
         row.map((val, ci) => {
@@ -784,49 +1053,78 @@ const PixelRgbActivity: React.FC<{
           if (mode === 'code-reconstruct') {
             return val ? '' : '1';
           }
-          return val ? '' : activeHex;
+          // Em RGB, se o pixel já tiver a MESMA cor, limpa; senão pinta com a cor atual!
+          return val === activeHex ? '' : activeHex;
         })
       )
     );
   };
 
-  const currentBinaryCode = grid
-    .map((row) => row.map((v) => (v ? '1' : '0')).join(''))
-    .join('/');
+  const currentCode =
+    mode === 'code-reconstruct'
+      ? grid.map((row) => row.map((v) => (v ? '1' : '0')).join('')).join('/')
+      : serializeRgbGrid(grid);
 
-  const paintedCount = grid.flat().filter(Boolean).length;
+  const paintedCount = countPaintedPixels(grid);
+  const minRequiredPixels = mode === 'code-reconstruct' ? 3 : 4;
 
   const handleSaveCode = () => {
-    if (paintedCount < 3) {
-      onAnnounce('Pinte pelo menos 3 quadradinhos antes de salvar o código.');
+    if (paintedCount < minRequiredPixels) {
+      const msg = `Pinte pelo menos ${minRequiredPixels} quadradinhos antes de salvar o código.`;
+      setFeedbackError(msg);
+      onAnnounce(msg);
       return;
     }
-    setSavedCode(currentBinaryCode);
-    onAnnounce('Código da imagem salvo na memória simulada. Agora limpe e reconstrua!');
+    setFeedbackError('');
+    setSavedCode(currentCode);
+    onAnnounce(
+      mode === 'code-reconstruct'
+        ? 'Código da imagem salvo na memória simulada. Agora limpe e reconstrua!'
+        : `Código RGB salvo com ${paintedCount} pixels exatos! Limpe a malha e clique em “2. Reconstruir do código salvo”.`
+    );
   };
 
-  const handleReconstruct = (codeToUse: string) => {
+  const handleReconstructSaved = () => {
     if (mode === 'code-reconstruct') {
+      const codeToUse = savedCode || targetCode;
       const rows = codeToUse.split('/');
       const next = Array.from({ length: gridSize }, (_, ri) =>
         Array.from({ length: gridSize }, (__, ci) => (rows[ri]?.[ci] === '1' ? '1' : ''))
       );
+      setFeedbackError('');
       setGrid(next);
       setDidReconstruct(true);
       onSolved(successMessage);
     } else {
-      // Reconstrói flor colorida RGB a partir do código
-      const next = emptyGrid();
-      targetCode.split(';').forEach((token) => {
-        const [colorKey, coords] = token.split(':');
-        const [r, c] = coords.split(',').map(Number);
-        if (next[r] && next[r][c] !== undefined) {
-          next[r][c] = colorKey === 'Y' ? 'rgb(245, 158, 11)' : 'rgb(22, 163, 74)';
-        }
-      });
-      setGrid(next);
+      if (!savedCode) {
+        const msg =
+          'Primeiro pinte pelo menos 4 pixels com suas cores RGB e clique em “1. Salvar código RGB”.';
+        setFeedbackError(msg);
+        onAnnounce(msg);
+        return;
+      }
+      const reconstructed = deserializeRgbGrid(savedCode, gridSize);
+      setFeedbackError('');
+      setGrid(reconstructed);
       setDidReconstruct(true);
+      onAnnounce('Desenho RGB reconstruído exatamente com os pixels e cores que você salvou!');
       onSolved(successMessage);
+    }
+  };
+
+  const handleLoadExample = () => {
+    setFeedbackError('');
+    if (mode === 'code-reconstruct') {
+      const rows = targetCode.split('/');
+      const next = Array.from({ length: gridSize }, (_, ri) =>
+        Array.from({ length: gridSize }, (__, ci) => (rows[ri]?.[ci] === '1' ? '1' : ''))
+      );
+      setGrid(next);
+      onAnnounce('Exemplo demonstrativo carregado na malha binária.');
+    } else {
+      const exampleGrid = deserializeRgbGrid(targetCode, gridSize);
+      setGrid(exampleGrid);
+      onAnnounce('Exemplo demonstrativo carregado na malha RGB. Você pode editar ou pintar o seu desenho e salvar.');
     }
   };
 
@@ -847,7 +1145,7 @@ const PixelRgbActivity: React.FC<{
                   key={`${ri}-${ci}`}
                   type="button"
                   onClick={() => toggleCell(ri, ci)}
-                  aria-label={`Pixel linha ${ri + 1}, coluna ${ci + 1}, ${cell ? 'pintado' : 'vazio'}`}
+                  aria-label={`Pixel linha ${ri + 1}, coluna ${ci + 1}, ${cell ? (mode === 'rgb-paint' ? `pintado com ${cell}` : 'pintado') : 'vazio'}`}
                   style={{
                     backgroundColor: cell
                       ? mode === 'code-reconstruct'
@@ -907,31 +1205,46 @@ const PixelRgbActivity: React.FC<{
             </div>
           )}
 
-          {mode === 'code-reconstruct' && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1.5">
-              <p className="text-xs font-bold text-slate-700">Código atual da malha (0 = vazio, 1 = pintado):</p>
-              <p className="font-mono text-xs text-blue-900 break-all bg-white rounded-lg p-2 border border-slate-200">
-                {currentBinaryCode}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1.5">
+            <p className="text-xs font-bold text-slate-700">
+              {mode === 'code-reconstruct'
+                ? 'Código atual da malha (0 = vazio, 1 = pintado):'
+                : 'Código RGB atual (linha,coluna:R,G,B):'}
+            </p>
+            <p className="font-mono text-[11px] text-blue-900 break-all bg-white rounded-lg p-2 border border-slate-200 min-h-[34px]">
+              {currentCode || 'Nenhum pixel pintado ainda.'}
+            </p>
+            {savedCode && (
+              <p className="text-xs text-emerald-700 font-semibold">
+                Código salvo pronto para reconstrução!
               </p>
-              {savedCode && (
-                <p className="text-xs text-emerald-700 font-semibold">Código salvo pronto para reconstrução!</p>
-              )}
-            </div>
+            )}
+          </div>
+
+          {feedbackError && (
+            <p
+              role="alert"
+              className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800"
+            >
+              {feedbackError}
+            </p>
           )}
 
           <div className="flex flex-wrap gap-2">
-            {mode === 'code-reconstruct' && (
-              <button
-                type="button"
-                onClick={handleSaveCode}
-                className="min-h-[40px] px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold"
-              >
-                1. Salvar código
-              </button>
-            )}
             <button
               type="button"
-              onClick={() => setGrid(emptyGrid())}
+              onClick={handleSaveCode}
+              className="min-h-[40px] px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
+            >
+              {mode === 'code-reconstruct' ? '1. Salvar código' : '1. Salvar código RGB'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setGrid(createEmptyGrid(gridSize));
+                setFeedbackError('');
+                onAnnounce('Malha limpa.');
+              }}
               className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-semibold inline-flex items-center gap-1"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -939,19 +1252,23 @@ const PixelRgbActivity: React.FC<{
             </button>
             <button
               type="button"
-              onClick={() => handleReconstruct(savedCode || targetCode)}
+              onClick={handleReconstructSaved}
               className="min-h-[40px] px-3.5 py-2 rounded-lg bg-blue-700 text-white text-xs font-semibold hover:bg-blue-800"
             >
-              {mode === 'code-reconstruct'
-                ? savedCode
-                  ? '2. Reconstruir do código salvo'
-                  : 'Reconstruir imagem exemplo'
-                : 'Reconstruir desenho do código RGB'}
+              2. Reconstruir do código salvo
+            </button>
+            <button
+              type="button"
+              onClick={handleLoadExample}
+              className="min-h-[40px] px-3.5 py-2 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-900 text-xs font-semibold hover:bg-indigo-100 inline-flex items-center gap-1"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              Carregar exemplo
             </button>
           </div>
           {didReconstruct && (
-            <p className="text-xs font-semibold text-emerald-800">
-              Imagem reconstruída com sucesso a partir do código!
+            <p role="status" className="text-xs font-semibold text-emerald-800">
+              Imagem reconstruída exatamente a partir do código salvo!
             </p>
           )}
         </div>
@@ -971,6 +1288,8 @@ const GraphBuilderActivity: React.FC<{
   blockedEdgeFrom: string;
   blockedEdgeTo: string;
   successMessage: string;
+  initialDraftState?: Record<string, unknown>;
+  onDraftStateChange?: (state: Record<string, unknown>) => void;
   onSolved: (msg: string) => void;
   onAnnounce: (msg: string) => void;
 }> = ({
@@ -981,11 +1300,25 @@ const GraphBuilderActivity: React.FC<{
   blockedEdgeFrom,
   blockedEdgeTo,
   successMessage,
+  initialDraftState,
+  onDraftStateChange,
   onSolved,
   onAnnounce,
 }) => {
-  const [edges, setEdges] = useState(initialEdges);
-  const [routeResult, setRouteResult] = useState<string[] | null>(null);
+  const [edges, setEdges] = useState(
+    Array.isArray(initialDraftState?.edges)
+      ? (initialDraftState.edges as { from: string; to: string; open: boolean }[])
+      : initialEdges
+  );
+  const [routeResult, setRouteResult] = useState<string[] | null>(
+    Array.isArray(initialDraftState?.routeResult)
+      ? (initialDraftState.routeResult as string[])
+      : null
+  );
+
+  useEffect(() => {
+    onDraftStateChange?.({ edges, routeResult });
+  }, [edges, routeResult, onDraftStateChange]);
 
   const getNodeLabel = (id: string) => nodes.find((n) => n.id === id)?.label || id;
 
@@ -1109,8 +1442,9 @@ const GraphBuilderActivity: React.FC<{
                 </span>
                 <button
                   type="button"
+                  aria-label={`${e.open ? 'Fechar' : 'Abrir'} conexão ${getNodeLabel(e.from)} e ${getNodeLabel(e.to)}`}
                   onClick={() => toggleEdge(idx)}
-                  className="min-h-[34px] px-2.5 py-1 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold shrink-0"
+                  className="min-h-[38px] px-3 py-1 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold shrink-0"
                 >
                   {e.open ? 'Fechar' : 'Abrir'}
                 </button>
@@ -1145,18 +1479,32 @@ const GraphBuilderActivity: React.FC<{
 const OsStorageSimActivity: React.FC<{
   mode: 'local-vs-remote' | 'os-coordinator';
   successMessage: string;
+  initialDraftState?: Record<string, unknown>;
+  onDraftStateChange?: (state: Record<string, unknown>) => void;
   onSolved: (msg: string) => void;
   onAnnounce: (msg: string) => void;
-}> = ({ mode, successMessage, onSolved, onAnnounce }) => {
-  const [localFiles, setLocalFiles] = useState<string[]>([]);
-  const [remoteFiles, setRemoteFiles] = useState<string[]>([]);
-  const [viewingDevice, setViewingDevice] = useState<'pc1' | 'pc2'>('pc1');
+}> = ({ mode, successMessage, initialDraftState, onDraftStateChange, onSolved, onAnnounce }) => {
+  const [localFiles, setLocalFiles] = useState<string[]>(
+    Array.isArray(initialDraftState?.localFiles) ? (initialDraftState.localFiles as string[]) : []
+  );
+  const [remoteFiles, setRemoteFiles] = useState<string[]>(
+    Array.isArray(initialDraftState?.remoteFiles) ? (initialDraftState.remoteFiles as string[]) : []
+  );
+  const [viewingDevice, setViewingDevice] = useState<'pc1' | 'pc2'>(
+    (initialDraftState?.viewingDevice as 'pc1' | 'pc2') ?? 'pc1'
+  );
 
-  const [osSteps, setOsSteps] = useState({
-    program: false,
-    file: false,
-    device: false,
-  });
+  const [osSteps, setOsSteps] = useState(
+    (initialDraftState?.osSteps as { program: boolean; file: boolean; device: boolean }) ?? {
+      program: false,
+      file: false,
+      device: false,
+    }
+  );
+
+  useEffect(() => {
+    onDraftStateChange?.({ localFiles, remoteFiles, viewingDevice, osSteps });
+  }, [localFiles, remoteFiles, viewingDevice, osSteps, onDraftStateChange]);
 
   if (mode === 'local-vs-remote') {
     const saveLocal = () => {
@@ -1358,15 +1706,43 @@ const OsStorageSimActivity: React.FC<{
 // ============================================================================
 const SourceDetectiveActivity: React.FC<{
   config: Extract<InteractiveActivityConfig, { kind: 'source-detective' }>;
+  initialDraftState?: Record<string, unknown>;
+  onDraftStateChange?: (state: Record<string, unknown>) => void;
   onSolved: (msg: string) => void;
   onAnnounce: (msg: string) => void;
-}> = ({ config, onSolved, onAnnounce }) => {
-  const [openedEvidenceIds, setOpenedEvidenceIds] = useState<string[]>([]);
-  const [selectedReliableId, setSelectedReliableId] = useState<string>('');
-  const [checkedChecklist, setCheckedChecklist] = useState<string[]>([]);
-  const [conclusionIdx, setConclusionIdx] = useState<number | null>(null);
-  const [reasonIdx, setReasonIdx] = useState<number | null>(null);
+}> = ({ config, initialDraftState, onDraftStateChange, onSolved, onAnnounce }) => {
+  const [openedEvidenceIds, setOpenedEvidenceIds] = useState<string[]>(
+    Array.isArray(initialDraftState?.openedEvidenceIds)
+      ? (initialDraftState.openedEvidenceIds as string[])
+      : []
+  );
+  const [selectedReliableId, setSelectedReliableId] = useState<string>(
+    typeof initialDraftState?.selectedReliableId === 'string'
+      ? initialDraftState.selectedReliableId
+      : ''
+  );
+  const [checkedChecklist, setCheckedChecklist] = useState<string[]>(
+    Array.isArray(initialDraftState?.checkedChecklist)
+      ? (initialDraftState.checkedChecklist as string[])
+      : []
+  );
+  const [conclusionIdx, setConclusionIdx] = useState<number | null>(
+    typeof initialDraftState?.conclusionIdx === 'number' ? initialDraftState.conclusionIdx : null
+  );
+  const [reasonIdx, setReasonIdx] = useState<number | null>(
+    typeof initialDraftState?.reasonIdx === 'number' ? initialDraftState.reasonIdx : null
+  );
   const [feedback, setFeedback] = useState('');
+
+  useEffect(() => {
+    onDraftStateChange?.({
+      openedEvidenceIds,
+      selectedReliableId,
+      checkedChecklist,
+      conclusionIdx,
+      reasonIdx,
+    });
+  }, [openedEvidenceIds, selectedReliableId, checkedChecklist, conclusionIdx, reasonIdx, onDraftStateChange]);
 
   const handleToggleCheck = (id: string) => {
     setCheckedChecklist((prev) =>
@@ -1549,6 +1925,8 @@ const SourceDetectiveActivity: React.FC<{
 
 export const ComputingAdvancedActivity: React.FC<AdvancedActivityProps> = ({
   config,
+  initialDraftState,
+  onDraftStateChange,
   onSolved,
   onAnnounce,
 }) => {
@@ -1558,6 +1936,8 @@ export const ComputingAdvancedActivity: React.FC<AdvancedActivityProps> = ({
         <BrowserResearchActivity
           targetKeyword={config.targetKeyword}
           successMessage={config.successMessage}
+          initialDraftState={initialDraftState}
+          onDraftStateChange={onDraftStateChange}
           onSolved={onSolved}
           onAnnounce={onAnnounce}
         />
@@ -1568,6 +1948,8 @@ export const ComputingAdvancedActivity: React.FC<AdvancedActivityProps> = ({
           mode={config.mode}
           theme={config.theme}
           successMessage={config.successMessage}
+          initialDraftState={initialDraftState}
+          onDraftStateChange={onDraftStateChange}
           onSolved={onSolved}
           onAnnounce={onAnnounce}
         />
@@ -1579,6 +1961,8 @@ export const ComputingAdvancedActivity: React.FC<AdvancedActivityProps> = ({
           gridSize={config.gridSize}
           targetCode={config.targetCode}
           successMessage={config.successMessage}
+          initialDraftState={initialDraftState}
+          onDraftStateChange={onDraftStateChange}
           onSolved={onSolved}
           onAnnounce={onAnnounce}
         />
@@ -1593,6 +1977,8 @@ export const ComputingAdvancedActivity: React.FC<AdvancedActivityProps> = ({
           blockedEdgeFrom={config.blockedEdgeFrom}
           blockedEdgeTo={config.blockedEdgeTo}
           successMessage={config.successMessage}
+          initialDraftState={initialDraftState}
+          onDraftStateChange={onDraftStateChange}
           onSolved={onSolved}
           onAnnounce={onAnnounce}
         />
@@ -1602,6 +1988,8 @@ export const ComputingAdvancedActivity: React.FC<AdvancedActivityProps> = ({
         <OsStorageSimActivity
           mode={config.mode}
           successMessage={config.successMessage}
+          initialDraftState={initialDraftState}
+          onDraftStateChange={onDraftStateChange}
           onSolved={onSolved}
           onAnnounce={onAnnounce}
         />
@@ -1610,6 +1998,8 @@ export const ComputingAdvancedActivity: React.FC<AdvancedActivityProps> = ({
       return (
         <SourceDetectiveActivity
           config={config}
+          initialDraftState={initialDraftState}
+          onDraftStateChange={onDraftStateChange}
           onSolved={onSolved}
           onAnnounce={onAnnounce}
         />

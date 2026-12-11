@@ -26,6 +26,15 @@ export interface ParsedCineScene {
   actionLabel: string;
   scenarioLabel: string;
   originalPrompt: string;
+  matchedCharacter: CineCharacterId | null;
+  matchedAction: CineActionId | null;
+  matchedScenario: CineScenarioId | null;
+  recognized: {
+    character: boolean;
+    action: boolean;
+    scenario: boolean;
+    style: boolean;
+  };
 }
 
 export const CHARACTER_META: Record<CineCharacterId, { label: string; emoji: string }> = {
@@ -171,6 +180,13 @@ export function parseCinePrompt(rawPrompt: string): ParsedCineScene {
   const scenario: CineScenarioId = matchedScenario ?? DEFAULT_SCENARIO_BY_CHARACTER[character];
   const action: CineActionId = matchedAction ?? DEFAULT_ACTION_BY_CHARACTER[character];
 
+  const recognizedStyle =
+    norm.includes('aquarela') ||
+    norm.includes('neon') ||
+    norm.includes('luzes') ||
+    norm.includes('brilhante') ||
+    norm.includes('desenho');
+
   const style: CineStyleId = norm.includes('aquarela')
     ? 'aquarela'
     : norm.includes('neon') || norm.includes('luzes') || norm.includes('brilhante')
@@ -190,5 +206,14 @@ export function parseCinePrompt(rawPrompt: string): ParsedCineScene {
     actionLabel: ACTION_META[action].label,
     scenarioLabel: SCENARIO_META[scenario].label,
     originalPrompt: rawPrompt.trim(),
+    matchedCharacter: matchedChars[0] ?? null,
+    matchedAction,
+    matchedScenario,
+    recognized: {
+      character: matchedChars.length > 0,
+      action: matchedAction !== null,
+      scenario: matchedScenario !== null,
+      style: recognizedStyle,
+    },
   };
 }

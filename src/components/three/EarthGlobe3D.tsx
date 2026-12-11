@@ -23,7 +23,7 @@ import {
   disposeSceneResources,
 } from '../../three/threeUtils';
 
-export type ContinentKey = 'brasil' | 'africa' | 'europa' | 'asia' | 'antartida';
+export type ContinentKey = 'brasil' | 'africa' | 'europa' | 'asia' | 'oceania' | 'antartida';
 
 interface ContinentInfo {
   id: ContinentKey;
@@ -76,6 +76,16 @@ const CONTINENTS: ContinentInfo[] = [
     pinColor: 0xf43f5e,
     fact: 'A Ásia é o maior e mais populoso continente do planeta, onde fica o Monte Everest, o pico mais alto do mundo.',
     climate: 'Extremamente variado: das montanhas nevadas do Himalaia até florestas tropicais.',
+  },
+  {
+    id: 'oceania',
+    name: 'Oceania',
+    regionLabel: 'Hemisfério Sul · Oceano Pacífico',
+    lat: -25,
+    lon: 134,
+    pinColor: 0xa855f7,
+    fact: 'A Oceania reúne a Austrália, a Nova Zelândia e milhares de ilhas no Oceano Pacífico, além da Grande Barreira de Corais e animais como cangurus e coalas.',
+    climate: 'Tropical nas ilhas do Pacífico e seco no interior da Austrália, com litoral ameno.',
   },
   {
     id: 'antartida',

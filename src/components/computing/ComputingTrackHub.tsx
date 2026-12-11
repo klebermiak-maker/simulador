@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -6,30 +6,54 @@ import {
   CheckCircle2,
   Cpu,
   Globe,
+  GraduationCap,
   Lightbulb,
+  Lock,
   Play,
+  RotateCcw,
   Sparkles,
+  Star,
+  X,
 } from 'lucide-react';
 import {
   COMPUTING_AXES,
   COMPUTING_MISSIONS,
   getAxisLabel,
+  getMissionsByYear,
   getMissionsByYearAndAxis,
   getStageSkillByCode,
   SCHOOL_YEARS,
 } from '../../data/computingCurriculum';
 import { CREATIVE_MISSIONS } from '../../data/creativeMissions';
 import { ComputingMission, MissionStatus, SchoolYear } from '../../types/browser';
+import { handleTablistKeyDown } from '../../utils/keyboardNav';
+import {
+  createFreshRedoDraft,
+  loadMissionDraft,
+  MISSION_DRAFTS_STORAGE_KEY,
+  MissionAttemptDraft,
+  MissionStage,
+  saveMissionDraft,
+} from '../../utils/missionDraftStorage';
 import { stopSpeech } from '../../utils/speechPtBr';
 import { ComputingIllustration } from './ComputingIllustration';
 import { ComputingInteractiveActivity } from './ComputingInteractiveActivity';
 import { SpeechControls } from './SpeechControls';
 
 interface ComputingTrackHubProps {
+  selectedYear: SchoolYear;
+  teacherCatalogMode: boolean;
+  requestedMissionId: string | null;
+  requestedRedo?: boolean;
+  onClearRequestedMission: () => void;
+  crossYearNotice: string | null;
+  onDismissCrossYearNotice: () => void;
+  onChangeSchoolYear: () => void;
   completedComputingIds: string[];
   startedComputingIds: string[];
   activityDoneIds: string[];
   completedCreativeIds?: string[];
+  starsByYear: Record<SchoolYear, number>;
   onStartMission: (missionId: string) => void;
   onCompleteActivity: (missionId: string) => void;
   onCompleteMission: (mission: ComputingMission) => void;
@@ -37,80 +61,327 @@ interface ComputingTrackHubProps {
   onNavigateUrl?: (url: string) => void;
 }
 
-type RunnerStage = 'exemplo' | 'atividade' | 'desafio';
-
 export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
+  selectedYear,
+  teacherCatalogMode,
+  requestedMissionId,
+  requestedRedo = false,
+  onClearRequestedMission,
+  crossYearNotice,
+  onDismissCrossYearNotice,
+  onChangeSchoolYear,
   completedComputingIds,
   startedComputingIds,
   activityDoneIds,
   completedCreativeIds = [],
+  starsByYear,
   onStartMission,
   onCompleteActivity,
   onCompleteMission,
   onBackHome,
   onNavigateUrl,
 }) => {
-  const [selectedYear, setSelectedYear] = useState<SchoolYear>(1);
+  const [teacherYear, setTeacherYear] = useState<SchoolYear>(selectedYear);
   const [activeMissionId, setActiveMissionId] = useState<string | null>(null);
-  const [stage, setStage] = useState<RunnerStage>('exemplo');
+  const [stage, setStage] = useState<MissionStage>('exemplo');
+  const [activityValidated, setActivityValidated] = useState(false);
+  const [isRedoAttempt, setIsRedoAttempt] = useState(false);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [challengeStatus, setChallengeStatus] = useState<'idle' | 'correct' | 'wrong'>('idle');
+  const [activityState, setActivityState] = useState<Record<string, unknown>>({});
+  const [attemptNonce, setAttemptNonce] = useState(0);
   const [liveStatus, setLiveStatus] = useState('');
+
+  const trackHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const missionHeadingRef = useRef<HTMLHeadingElement | null>(null);
+
+  // Mantém o ano do professor sincronizado quando o ano selecionado muda
+  useEffect(() => {
+    setTeacherYear(selectedYear);
+  }, [selectedYear]);
+
+  const activeYear: SchoolYear = teacherCatalogMode ? teacherYear : selectedYear;
 
   const activeMission = useMemo(
     () => COMPUTING_MISSIONS.find((m) => m.id === activeMissionId) || null,
     [activeMissionId]
   );
 
+  // Se o aluno trocou de ano enquanto estava com outra missão aberta, retorna à trilha do novo ano
+  useEffect(() => {
+    if (!teacherCatalogMode && activeMission && activeMission.year !== selectedYear) {
+      setActiveMissionId(null);
+    }
+  }, [teacherCatalogMode, activeMission, selectedYear]);
+
+  // Foco automático no título principal (<h1>) ao abrir trilha ou missão
+  useEffect(() => {
+    const target = activeMission ? missionHeadingRef.current : trackHeadingRef.current;
+    if (target) {
+      const timer = window.setTimeout(() => {
+        target.focus();
+      }, 30);
+      return () => window.clearTimeout(timer);
+    }
+  }, [activeMission?.id, activeYear]);
+
+  const persistDraft = useCallback(
+    (missionId: string, next: Omit<MissionAttemptDraft, 'updatedAt'>) => {
+      saveMissionDraft(missionId, {
+        ...next,
+        updatedAt: Date.now(),
+      });
+    },
+    []
+  );
+
+  const openMission = useCallback(
+    (mission: ComputingMission, redo = false) => {
+      stopSpeech();
+      if (teacherCatalogMode && mission.year !== teacherYear) {
+        setTeacherYear(mission.year);
+      }
+
+      if (redo) {
+        const fresh = createFreshRedoDraft();
+        saveMissionDraft(mission.id, fresh);
+        setActiveMissionId(mission.id);
+        setStage(fresh.stage);
+        setActivityValidated(false);
+        setIsRedoAttempt(true);
+        setSelectedOption(null);
+        setChallengeStatus('idle');
+        setActivityState({});
+        setAttemptNonce((n) => n + 1);
+        setLiveStatus(`Nova tentativa iniciada para a missão ${mission.code}: ${mission.title}`);
+        onStartMission(mission.id);
+        return;
+      }
+
+      const savedDraft = loadMissionDraft(mission.id);
+      if (savedDraft) {
+        setActiveMissionId(mission.id);
+        setStage(savedDraft.stage);
+        setActivityValidated(savedDraft.activityValidated);
+        setIsRedoAttempt(savedDraft.isRedoAttempt);
+        setSelectedOption(savedDraft.challengeSelectedOption);
+        setChallengeStatus(savedDraft.challengeStatus);
+        setActivityState(savedDraft.activityState || {});
+        setAttemptNonce((n) => n + 1);
+        setLiveStatus(`Missão ${mission.code} retomada: ${mission.title}`);
+        onStartMission(mission.id);
+        return;
+      }
+
+      const alreadyCompleted = completedComputingIds.includes(mission.id);
+      const initialValidated = alreadyCompleted || activityDoneIds.includes(mission.id);
+      const initialStatus: 'idle' | 'correct' | 'wrong' = alreadyCompleted ? 'correct' : 'idle';
+
+      setActiveMissionId(mission.id);
+      setStage('exemplo');
+      setActivityValidated(initialValidated);
+      setIsRedoAttempt(false);
+      setSelectedOption(null);
+      setChallengeStatus(initialStatus);
+      setActivityState({});
+      setAttemptNonce((n) => n + 1);
+
+      persistDraft(mission.id, {
+        stage: 'exemplo',
+        activityValidated: initialValidated,
+        isRedoAttempt: false,
+        challengeSelectedOption: null,
+        challengeStatus: initialStatus,
+        activityState: {},
+      });
+
+      setLiveStatus(`Missão ${mission.code} aberta: ${mission.title}`);
+      onStartMission(mission.id);
+    },
+    [
+      activityDoneIds,
+      completedComputingIds,
+      onStartMission,
+      persistDraft,
+      teacherCatalogMode,
+      teacherYear,
+    ]
+  );
+
+  // Abre uma missão solicitada via busca, Diário ou URL direta
+  useEffect(() => {
+    if (!requestedMissionId) return;
+    const found = COMPUTING_MISSIONS.find((m) => m.id === requestedMissionId);
+    if (found) {
+      if (teacherCatalogMode || found.year === selectedYear) {
+        openMission(found, requestedRedo);
+      }
+    }
+    onClearRequestedMission();
+  }, [
+    requestedMissionId,
+    requestedRedo,
+    teacherCatalogMode,
+    selectedYear,
+    openMission,
+    onClearRequestedMission,
+  ]);
+
+  // Sincronização de rascunho se outra guia do navegador editar a mesma missão
+  useEffect(() => {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key !== MISSION_DRAFTS_STORAGE_KEY || !activeMissionId) return;
+      const latest = loadMissionDraft(activeMissionId);
+      if (!latest) return;
+      setStage(latest.stage);
+      setActivityValidated(latest.activityValidated);
+      setIsRedoAttempt(latest.isRedoAttempt);
+      setSelectedOption(latest.challengeSelectedOption);
+      setChallengeStatus(latest.challengeStatus);
+      setActivityState(latest.activityState || {});
+      setAttemptNonce((n) => n + 1);
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [activeMissionId]);
+
   const getMissionStatus = (missionId: string): MissionStatus => {
     if (completedComputingIds.includes(missionId)) return 'concluida';
-    if (startedComputingIds.includes(missionId) || activityDoneIds.includes(missionId)) {
+    if (
+      startedComputingIds.includes(missionId) ||
+      activityDoneIds.includes(missionId) ||
+      loadMissionDraft(missionId) !== null
+    ) {
       return 'em-andamento';
     }
     return 'disponivel';
   };
 
-  const openMission = (mission: ComputingMission) => {
-    stopSpeech();
-    setActiveMissionId(mission.id);
-    setStage('exemplo');
-    setSelectedOption(null);
-    setChallengeStatus(completedComputingIds.includes(mission.id) ? 'correct' : 'idle');
-    setLiveStatus(`Missão ${mission.code} aberta: ${mission.title}`);
-    onStartMission(mission.id);
-  };
-
   const closeMission = () => {
     stopSpeech();
     setActiveMissionId(null);
-    setLiveStatus('Voltou para a lista de missões de Computação.');
+    setLiveStatus(`Voltou para os Desafios do ${activeYear}º ano.`);
   };
 
-  const yearMissions = useMemo(
-    () => COMPUTING_MISSIONS.filter((m) => m.year === selectedYear),
-    [selectedYear]
-  );
+  const yearMissions = useMemo(() => getMissionsByYear(activeYear), [activeYear]);
   const yearCompletedCount = yearMissions.filter((m) =>
     completedComputingIds.includes(m.id)
   ).length;
+  const allYearCompleted = yearMissions.length > 0 && yearCompletedCount === yearMissions.length;
+  const currentYearStars = starsByYear[activeYear] || 0;
+
+  const handleStageChange = (nextStage: MissionStage) => {
+    if (!activeMission) return;
+    stopSpeech();
+    setStage(nextStage);
+    persistDraft(activeMission.id, {
+      stage: nextStage,
+      activityValidated,
+      isRedoAttempt,
+      challengeSelectedOption: selectedOption,
+      challengeStatus,
+      activityState,
+    });
+  };
+
+  const handleActivityDraftUpdate = useCallback(
+    (nextActivityState: Record<string, unknown>) => {
+      if (!activeMissionId) return;
+      setActivityState(nextActivityState);
+      persistDraft(activeMissionId, {
+        stage,
+        activityValidated,
+        isRedoAttempt,
+        challengeSelectedOption: selectedOption,
+        challengeStatus,
+        activityState: nextActivityState,
+      });
+    },
+    [
+      activeMissionId,
+      activityValidated,
+      challengeStatus,
+      isRedoAttempt,
+      persistDraft,
+      selectedOption,
+      stage,
+    ]
+  );
+
+  const handleActivitySolved = useCallback(() => {
+    if (!activeMission) return;
+    setActivityValidated(true);
+    persistDraft(activeMission.id, {
+      stage,
+      activityValidated: true,
+      isRedoAttempt,
+      challengeSelectedOption: selectedOption,
+      challengeStatus,
+      activityState,
+    });
+    onCompleteActivity(activeMission.id);
+  }, [
+    activeMission,
+    activityState,
+    challengeStatus,
+    isRedoAttempt,
+    onCompleteActivity,
+    persistDraft,
+    selectedOption,
+    stage,
+  ]);
 
   // ============================================================================
   // VISÃO INTERNA DE UMA MISSÃO (1. Exemplo -> 2. Atividade -> 3. Desafio)
   // ============================================================================
   if (activeMission) {
     const isEarlyGrade = activeMission.year <= 2;
-    const isActivityDone = activityDoneIds.includes(activeMission.id);
     const isCompleted = completedComputingIds.includes(activeMission.id);
     const stageSkill = getStageSkillByCode(activeMission.stageSkill);
 
+    const sameYearMissions = getMissionsByYear(activeMission.year);
+    const currentIdxInYear = sameYearMissions.findIndex((m) => m.id === activeMission.id);
+    const nextUncompletedInYear =
+      sameYearMissions.find(
+        (m, idx) => idx > currentIdxInYear && !completedComputingIds.includes(m.id)
+      ) ||
+      sameYearMissions.find(
+        (m) => m.id !== activeMission.id && !completedComputingIds.includes(m.id)
+      ) ||
+      (currentIdxInYear >= 0 && currentIdxInYear + 1 < sameYearMissions.length
+        ? sameYearMissions[currentIdxInYear + 1]
+        : null);
+
     const handleCheckChallenge = () => {
+      if (!activityValidated) {
+        setLiveStatus(
+          'Conclua e valide a atividade interativa antes de responder ao desafio final.'
+        );
+        return;
+      }
       if (selectedOption === null) return;
       if (selectedOption === activeMission.challenge.correctIndex) {
         setChallengeStatus('correct');
+        persistDraft(activeMission.id, {
+          stage,
+          activityValidated: true,
+          isRedoAttempt,
+          challengeSelectedOption: selectedOption,
+          challengeStatus: 'correct',
+          activityState,
+        });
         setLiveStatus(`Resposta correta! ${activeMission.challenge.explanation}`);
         onCompleteMission(activeMission);
       } else {
         setChallengeStatus('wrong');
+        persistDraft(activeMission.id, {
+          stage,
+          activityValidated,
+          isRedoAttempt,
+          challengeSelectedOption: selectedOption,
+          challengeStatus: 'wrong',
+          activityState,
+        });
         setLiveStatus('Resposta incorreta. Leia novamente a dica e tente outra alternativa.');
       }
     };
@@ -122,6 +393,12 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
           ? `${activeMission.title}. ${activeMission.interactiveTask.prompt}`
           : activeMission.challenge.speechText;
 
+    const stageTabs: { id: MissionStage; label: string }[] = [
+      { id: 'exemplo', label: isEarlyGrade ? '1. EXEMPLO' : '1. Exemplo guiado' },
+      { id: 'atividade', label: isEarlyGrade ? '2. ATIVIDADE' : '2. Atividade interativa' },
+      { id: 'desafio', label: isEarlyGrade ? '3. DESAFIO FINAL' : '3. Desafio final' },
+    ];
+
     return (
       <div className="max-w-4xl mx-auto px-4 sm:px-8 py-6 space-y-5">
         {/* Topo de navegação da missão */}
@@ -129,16 +406,20 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
           <button
             type="button"
             onClick={closeMission}
-            className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 hover:bg-slate-50"
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 hover:bg-slate-50"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>{isEarlyGrade ? `VOLTAR AO ${activeMission.year}º ANO` : `Voltar ao ${activeMission.year}º Ano`}</span>
+            <span>
+              {isEarlyGrade
+                ? `VOLTAR AOS DESAFIOS DO ${activeMission.year}º ANO`
+                : `Voltar aos Desafios do ${activeMission.year}º ano`}
+            </span>
           </button>
 
           <div className="text-xs text-slate-600 flex flex-wrap items-center gap-1.5">
             <span className="font-mono font-bold text-blue-800">{activeMission.code}</span>
             <span aria-hidden="true">·</span>
-            <span>{activeMission.year}º Ano</span>
+            <span>{activeMission.year}º ano</span>
             <span aria-hidden="true">·</span>
             <span>{getAxisLabel(activeMission.axis)}</span>
             <span aria-hidden="true">·</span>
@@ -150,18 +431,35 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
         <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
             <div className="space-y-1.5">
-              <div className="text-xs font-semibold text-slate-600">
-                Status:{' '}
-                <strong className={isCompleted ? 'text-emerald-700' : 'text-blue-800'}>
-                  {isCompleted ? 'Concluída' : 'Em andamento'}
-                </strong>{' '}
-                · Recompensa: <span className="font-mono tabular-nums">{activeMission.starsReward}</span> estrelas (concedidas uma vez)
+              <div className="text-xs font-semibold text-slate-600 flex flex-wrap items-center gap-1.5">
+                <span>
+                  Status:{' '}
+                  <strong className={isCompleted ? 'text-emerald-700' : 'text-blue-800'}>
+                    {isCompleted
+                      ? isRedoAttempt
+                        ? 'Concluída (refazendo tentativa)'
+                        : 'Concluída'
+                      : 'Em andamento'}
+                  </strong>
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  Recompensa:{' '}
+                  <span className="font-mono tabular-nums">{activeMission.starsReward}</span>{' '}
+                  estrelas (concedidas na primeira conclusão)
+                </span>
               </div>
-              <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
+              <h1
+                ref={missionHeadingRef}
+                tabIndex={-1}
+                className="font-display text-xl sm:text-2xl font-bold text-slate-900 focus:outline-none"
+              >
                 {activeMission.title}
               </h1>
               <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-                {isEarlyGrade ? activeMission.objectiveSimple.toUpperCase() : activeMission.objectiveSimple}
+                {isEarlyGrade
+                  ? activeMission.objectiveSimple.toUpperCase()
+                  : activeMission.objectiveSimple}
               </p>
             </div>
             <div className="shrink-0">
@@ -173,19 +471,27 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
             </div>
           </div>
 
-          <SpeechControls text={currentSpeechText} uppercase={isEarlyGrade} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <SpeechControls text={currentSpeechText} uppercase={isEarlyGrade} />
+            {isCompleted && (
+              <button
+                type="button"
+                onClick={() => openMission(activeMission, true)}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-800 hover:bg-slate-100"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{isEarlyGrade ? 'REFAZER MISSÃO' : 'Refazer missão'}</span>
+              </button>
+            )}
+          </div>
 
-          {/* Barra de 3 Etapas */}
+          {/* Barra de 3 Etapas com navegação por setas */}
           <div
             role="tablist"
             aria-label="Etapas da missão"
             className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100"
           >
-            {[
-              { id: 'exemplo' as const, label: isEarlyGrade ? '1. EXEMPLO' : '1. Exemplo guiado' },
-              { id: 'atividade' as const, label: isEarlyGrade ? '2. ATIVIDADE' : '2. Atividade interativa' },
-              { id: 'desafio' as const, label: isEarlyGrade ? '3. DESAFIO' : '3. Desafio final' },
-            ].map((tab) => {
+            {stageTabs.map((tab, idx) => {
               const active = stage === tab.id;
               return (
                 <button
@@ -193,19 +499,27 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => {
-                    stopSpeech();
-                    setStage(tab.id);
-                  }}
-                  className={`min-h-[44px] rounded-xl px-3 py-2 text-xs sm:text-sm font-bold border transition-colors ${
+                  tabIndex={active ? 0 : -1}
+                  onKeyDown={(e) =>
+                    handleTablistKeyDown(e, idx, stageTabs.length, (nextIdx) =>
+                      handleStageChange(stageTabs[nextIdx].id)
+                    )
+                  }
+                  onClick={() => handleStageChange(tab.id)}
+                  className={`min-h-[44px] rounded-xl px-3 py-2 text-xs sm:text-sm font-bold border transition-colors inline-flex items-center justify-center gap-1.5 ${
                     active
                       ? 'bg-blue-700 text-white border-blue-700'
                       : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'
                   }`}
                 >
-                  {tab.label}
-                  {tab.id === 'atividade' && isActivityDone && ' ✓'}
-                  {tab.id === 'desafio' && isCompleted && ' ✓'}
+                  {tab.id === 'desafio' && !activityValidated && (
+                    <Lock className="w-3.5 h-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                  )}
+                  <span>{tab.label}</span>
+                  {tab.id === 'atividade' && activityValidated && <span aria-label="validada"> ✓</span>}
+                  {tab.id === 'desafio' && challengeStatus === 'correct' && (
+                    <span aria-label="concluída"> ✓</span>
+                  )}
                 </button>
               );
             })}
@@ -225,7 +539,10 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
                 </p>
                 <ol className="space-y-2 text-xs sm:text-sm text-slate-800">
                   {activeMission.guidedExample.steps.map((step) => (
-                    <li key={step} className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 font-medium">
+                    <li
+                      key={step}
+                      className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 font-medium"
+                    >
                       {step}
                     </li>
                   ))}
@@ -242,10 +559,7 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
             <div className="pt-3 border-t border-slate-100 flex justify-end">
               <button
                 type="button"
-                onClick={() => {
-                  stopSpeech();
-                  setStage('atividade');
-                }}
+                onClick={() => handleStageChange('atividade')}
                 className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800"
               >
                 <span>{isEarlyGrade ? 'IR PARA A ATIVIDADE' : 'Ir para a atividade interativa'}</span>
@@ -259,29 +573,29 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
         {stage === 'atividade' && (
           <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5">
             <ComputingInteractiveActivity
+              key={`${activeMission.id}-${attemptNonce}`}
               missionId={activeMission.id}
               isEarlyGrade={isEarlyGrade}
               config={activeMission.interactiveTask}
-              alreadyDone={isActivityDone}
-              onCompleteActivity={() => onCompleteActivity(activeMission.id)}
+              alreadyDone={activityValidated}
+              initialDraftState={activityState}
+              onDraftStateChange={handleActivityDraftUpdate}
+              onCompleteActivity={handleActivitySolved}
             />
 
             <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
-                onClick={() => setStage('exemplo')}
-                className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                onClick={() => handleStageChange('exemplo')}
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 hover:bg-slate-50"
               >
                 {isEarlyGrade ? 'REVER EXEMPLO' : 'Rever exemplo'}
               </button>
 
               <button
                 type="button"
-                disabled={!isActivityDone}
-                onClick={() => {
-                  stopSpeech();
-                  setStage('desafio');
-                }}
+                disabled={!activityValidated}
+                onClick={() => handleStageChange('desafio')}
                 className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-500"
               >
                 <span>{isEarlyGrade ? 'IR PARA O DESAFIO FINAL' : 'Ir para o desafio final'}</span>
@@ -291,13 +605,43 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
           </section>
         )}
 
-        {/* ETAPA 3: DESAFIO CURTO COM CORREÇÃO AUTOMÁTICA */}
+        {/* ETAPA 3: DESAFIO FINAL COM CORREÇÃO AUTOMÁTICA (BLOQUEADO ATÉ VALIDAR A PRÁTICA) */}
         {stage === 'desafio' && (
           <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-2 text-xs font-bold text-blue-800">
               <Sparkles className="w-4 h-4 text-amber-500" />
-              <span>{isEarlyGrade ? 'DESAFIO COM CORREÇÃO AUTOMÁTICA' : 'Desafio curto com correção automática'}</span>
+              <span>
+                {isEarlyGrade
+                  ? 'DESAFIO FINAL COM CORREÇÃO AUTOMÁTICA'
+                  : 'Desafio final com correção automática'}
+              </span>
             </div>
+
+            {!activityValidated && (
+              <div
+                role="alert"
+                className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 space-y-3 text-xs sm:text-sm text-amber-950"
+              >
+                <p className="font-bold flex items-center gap-2">
+                  <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+                  <span>
+                    {isEarlyGrade
+                      ? 'COMPLETE E VALIDE A ATIVIDADE INTERATIVA ANTES DE CONCLUIR O DESAFIO FINAL.'
+                      : 'Complete e valide primeiro a etapa 2 (Atividade interativa) para liberar a conclusão do desafio final.'}
+                  </span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleStageChange('atividade')}
+                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-700 text-white text-xs sm:text-sm font-bold hover:bg-blue-800"
+                >
+                  <span>
+                    {isEarlyGrade ? 'IR PARA A ATIVIDADE INTERATIVA' : 'Ir para a atividade interativa'}
+                  </span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
 
             <h2 className="font-display text-lg font-bold text-slate-900">
               {activeMission.challenge.question}
@@ -312,11 +656,21 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
                     type="button"
                     role="radio"
                     aria-checked={chosen}
+                    disabled={!activityValidated}
                     onClick={() => {
                       setSelectedOption(idx);
+                      const nextStatus = challengeStatus === 'wrong' ? 'idle' : challengeStatus;
                       if (challengeStatus === 'wrong') setChallengeStatus('idle');
+                      persistDraft(activeMission.id, {
+                        stage,
+                        activityValidated,
+                        isRedoAttempt,
+                        challengeSelectedOption: idx,
+                        challengeStatus: nextStatus,
+                        activityState,
+                      });
                     }}
-                    className={`w-full min-h-[48px] text-left rounded-xl border px-4 py-3 text-xs sm:text-sm font-semibold transition-colors ${
+                    className={`w-full min-h-[48px] text-left rounded-xl border px-4 py-3 text-xs sm:text-sm font-semibold transition-colors disabled:opacity-55 disabled:cursor-not-allowed ${
                       chosen
                         ? 'border-blue-700 bg-blue-50 text-blue-950 ring-2 ring-blue-100'
                         : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50'
@@ -355,8 +709,8 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
             <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
-                onClick={() => setStage('atividade')}
-                className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800"
+                onClick={() => handleStageChange('atividade')}
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800"
               >
                 {isEarlyGrade ? 'VOLTAR À ATIVIDADE' : 'Voltar à atividade'}
               </button>
@@ -364,20 +718,32 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
               {challengeStatus !== 'correct' ? (
                 <button
                   type="button"
-                  disabled={selectedOption === null}
+                  disabled={!activityValidated || selectedOption === null}
                   onClick={handleCheckChallenge}
                   className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-500"
                 >
                   {isEarlyGrade ? 'CONFERIR RESPOSTA' : 'Conferir resposta'}
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={closeMission}
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800"
-                >
-                  {isEarlyGrade ? 'ESCOLHER PRÓXIMA MISSÃO' : 'Escolher próxima missão'}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={closeMission}
+                    className="min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                  >
+                    {isEarlyGrade ? `VER TRILHA DO ${activeMission.year}º ANO` : `Ver trilha do ${activeMission.year}º ano`}
+                  </button>
+                  {nextUncompletedInYear && (
+                    <button
+                      type="button"
+                      onClick={() => openMission(nextUncompletedInYear, false)}
+                      className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800"
+                    >
+                      <span>{isEarlyGrade ? 'PRÓXIMA MISSÃO' : 'Próxima missão'}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           </section>
@@ -391,157 +757,248 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
   }
 
   // ============================================================================
-  // VISÃO GERAL DAS TRILHAS (ESCOLHA DO ANO + MISSÕES POR EIXO)
+  // VISÃO GERAL DA TRILHA DO ANO ESCOLAR SELECIONADO
   // ============================================================================
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-8 py-6 sm:py-8 space-y-6">
+      {/* Aviso curto quando um atalho/busca aponta para outro ano escolar */}
+      {crossYearNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 flex items-start justify-between gap-3 text-xs sm:text-sm text-amber-950 font-semibold"
+        >
+          <span>{crossYearNotice}</span>
+          <button
+            type="button"
+            onClick={onDismissCrossYearNotice}
+            aria-label="Fechar aviso"
+            className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg hover:bg-amber-100 text-amber-900 shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Cabeçalho da Trilha */}
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4">
         <div className="space-y-1">
           <p className="text-xs font-semibold text-blue-800">
-            BNCC Computação · Ensino Fundamental 1 (sem necessidade de login)
+            BNCC Computação · Acesso público sem login
+            {teacherCatalogMode ? ' · Modo Professor (Catálogo Completo)' : ''}
           </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900">
-            Missões de Computação (1º ao 5º Ano)
+          <h1
+            ref={trackHeadingRef}
+            tabIndex={-1}
+            className="font-display text-2xl sm:text-3xl font-bold text-slate-900 focus:outline-none"
+          >
+            Desafios do {activeYear}º ano
           </h1>
           <p className="text-sm text-slate-600 max-w-2xl">
-            Escolha seu ano escolar e explore atividades interativas organizadas nos três eixos: Pensamento Computacional, Mundo Digital e Cultura Digital.
+            {activeYear <= 2
+              ? 'ATIVIDADES COM LETRAS MAIÚSCULAS, ILUSTRAÇÕES E LEITURA EM VOZ ALTA EM PORTUGUÊS.'
+              : 'Explore atividades progressivas organizadas em Pensamento Computacional, Mundo Digital e Cultura Digital.'}
           </p>
         </div>
 
         <div className="flex flex-col items-end gap-2">
-          <div className="text-right text-xs text-slate-700">
-            <span className="font-mono tabular-nums font-bold text-emerald-700">
-              {completedComputingIds.length + completedCreativeIds.length} de{' '}
-              {COMPUTING_MISSIONS.length + CREATIVE_MISSIONS.length}
-            </span>{' '}
-            missões de computação concluídas
+          <div className="flex flex-wrap items-center justify-end gap-2 text-xs text-slate-800">
+            <span className="font-mono tabular-nums font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1">
+              {yearCompletedCount} de {yearMissions.length} desafios concluídos
+            </span>
+            <span className="inline-flex items-center gap-1 font-mono tabular-nums font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1">
+              <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
+              {currentYearStars} estrelas
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onChangeSchoolYear}
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-blue-300 bg-blue-50 text-xs font-bold text-blue-900 hover:bg-blue-100"
+            >
+              <GraduationCap className="w-4 h-4" />
+              <span>Trocar ano escolar</span>
+            </button>
+
+            {teacherCatalogMode && (
+              <button
+                type="button"
+                onClick={onBackHome}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Portais e Laboratórios</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Mensagem de Conclusão da Trilha do Ano */}
+      {allYearCompleted && (
+        <div
+          role="status"
+          className="rounded-2xl border-2 border-emerald-300 bg-emerald-50 p-5 flex flex-wrap items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-3">
+            <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+              <Award className="w-6 h-6" />
+            </div>
+            <div>
+              <h2 className="font-display text-lg sm:text-xl font-bold text-emerald-950">
+                Você concluiu os desafios do {activeYear}º ano!
+              </h2>
+              <p className="text-xs sm:text-sm text-emerald-900">
+                Parabéns! Você pode refazer qualquer missão para praticar ou escolher outro ano escolar mantendo todas as suas estrelas salvas.
+              </p>
+            </div>
           </div>
           <button
             type="button"
-            onClick={onBackHome}
-            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50"
+            onClick={onChangeSchoolYear}
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs sm:text-sm font-bold hover:bg-emerald-800"
           >
-            <ArrowLeft className="w-4 h-4" />
-            Voltar aos Portais Iniciais
+            Trocar ano escolar
           </button>
         </div>
-      </div>
+      )}
 
-      {/* 4 Novas Missões das Oficinas Criativas (Estúdio SVG + Cine Kids IA) */}
-      <section className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-display text-base sm:text-lg font-bold text-indigo-950">
-              Novas Missões Criativas: Estúdio SVG & Cine Kids IA
-            </h2>
-            <p className="text-xs text-slate-700">
-              Pratique decomposição em camadas vetoriais, escrita de roteiros e alfabetização midiática sobre IA.
-            </p>
-          </div>
-          <span className="text-xs font-mono tabular-nums font-bold text-indigo-900">
-            {completedCreativeIds.length} de {CREATIVE_MISSIONS.length} concluídas
+      {/* Barra de progresso do ano atual */}
+      <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+        <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+          <span>Progresso nos Desafios do {activeYear}º ano</span>
+          <span className="font-mono tabular-nums font-bold text-slate-900">
+            {yearCompletedCount} de {yearMissions.length} desafios concluídos
           </span>
         </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {CREATIVE_MISSIONS.map((cm) => {
-            const done = completedCreativeIds.includes(cm.id);
-            return (
-              <div
-                key={cm.id}
-                className={`rounded-xl border p-3.5 flex flex-col justify-between gap-2.5 ${
-                  done
-                    ? 'border-emerald-300 bg-emerald-50/50'
-                    : 'border-slate-200 bg-white'
-                }`}
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-bold text-indigo-800">{cm.tag}</span>
-                    <span className="font-mono font-semibold text-slate-600">{cm.bnccCode}</span>
-                  </div>
-                  <p className="text-xs sm:text-sm font-semibold text-slate-900 leading-snug">
-                    {cm.description}
-                  </p>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                  <span className="text-xs font-mono font-bold text-amber-700">
-                    +{cm.starsReward} estrelas
-                  </span>
-                  {onNavigateUrl && (
-                    <button
-                      type="button"
-                      onClick={() => onNavigateUrl(cm.targetUrl)}
-                      className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors ${
-                        done
-                          ? 'bg-emerald-700 text-white hover:bg-emerald-800'
-                          : 'bg-indigo-600 text-white hover:bg-indigo-700'
-                      }`}
-                    >
-                      {done
-                        ? '✓ Concluída · Abrir de novo'
-                        : cm.tool === 'estudio-svg'
-                          ? 'Ir ao Estúdio SVG'
-                          : 'Ir ao Cine Kids IA'}
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+        <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
+          <div
+            className="h-full bg-emerald-600 rounded-full transition-all duration-500"
+            style={{
+              width: `${Math.round((yearCompletedCount / Math.max(1, yearMissions.length)) * 100)}%`,
+            }}
+          />
         </div>
-      </section>
-
-      {/* Seletor de Ano Escolar */}
-      <div role="tablist" aria-label="Escolher ano escolar" className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-        {SCHOOL_YEARS.map((item) => {
-          const active = selectedYear === item.year;
-          const totalInYear = COMPUTING_MISSIONS.filter((m) => m.year === item.year).length;
-          const doneInYear = COMPUTING_MISSIONS.filter(
-            (m) => m.year === item.year && completedComputingIds.includes(m.id)
-          ).length;
-
-          return (
-            <button
-              key={item.year}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setSelectedYear(item.year)}
-              className={`min-h-[68px] text-left rounded-xl border p-3 transition-colors ${
-                active
-                  ? 'border-blue-700 bg-blue-700 text-white'
-                  : 'border-slate-200 bg-white text-slate-900 hover:border-blue-400'
-              }`}
-            >
-              <p className="font-display text-base font-bold leading-tight">{item.label}</p>
-              <p className={`mt-1 text-[11px] font-mono tabular-nums ${active ? 'text-blue-100' : 'text-slate-600'}`}>
-                {doneInYear} de {totalInYear} concluídas
-              </p>
-            </button>
-          );
-        })}
       </div>
 
-      {/* Resumo do Ano Selecionado */}
-      <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
-        <span>
-          Exibindo <strong>{selectedYear}º Ano</strong> ·{' '}
-          {selectedYear <= 2
-            ? 'Instruções em CAIXA ALTA, ilustrações descritas e leitura em áudio pt-BR.'
-            : 'Atividades progressivas com verificação automática e aplicação prática.'}
-        </span>
-        <span className="font-mono tabular-nums font-bold text-slate-900">
-          {yearCompletedCount} de {yearMissions.length} missões concluídas neste ano
-        </span>
-      </div>
+      {/* Seletor de Ano Escolar e Oficinas Criativas (exclusivo no Modo Professor) */}
+      {teacherCatalogMode && (
+        <>
+          <div
+            role="tablist"
+            aria-label="Catálogo de anos escolares (Modo Professor)"
+            className="grid grid-cols-2 sm:grid-cols-5 gap-2.5"
+          >
+            {SCHOOL_YEARS.map((item, idx) => {
+              const active = activeYear === item.year;
+              const totalInYear = getMissionsByYear(item.year).length;
+              const doneInYear = getMissionsByYear(item.year).filter((m) =>
+                completedComputingIds.includes(m.id)
+              ).length;
 
-      {/* Missões agrupadas pelos 3 Eixos */}
+              return (
+                <button
+                  key={item.year}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  tabIndex={active ? 0 : -1}
+                  onKeyDown={(e) =>
+                    handleTablistKeyDown(e, idx, SCHOOL_YEARS.length, (nextIdx) =>
+                      setTeacherYear(SCHOOL_YEARS[nextIdx].year)
+                    )
+                  }
+                  onClick={() => setTeacherYear(item.year)}
+                  className={`min-h-[68px] text-left rounded-xl border p-3 transition-colors ${
+                    active
+                      ? 'border-blue-700 bg-blue-700 text-white'
+                      : 'border-slate-200 bg-white text-slate-900 hover:border-blue-400'
+                  }`}
+                >
+                  <p className="font-display text-base font-bold leading-tight">{item.label}</p>
+                  <p
+                    className={`mt-1 text-[11px] font-mono tabular-nums ${
+                      active ? 'text-blue-100' : 'text-slate-600'
+                    }`}
+                  >
+                    {doneInYear} de {totalInYear} concluídos
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+
+          <section className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-base sm:text-lg font-bold text-indigo-950">
+                  Oficinas Criativas (Modo Professor): Estúdio SVG &amp; Cine Kids IA
+                </h2>
+                <p className="text-xs text-slate-700">
+                  Acesso docente às oficinas de camadas vetoriais e animação procedural 60fps.
+                </p>
+              </div>
+              <span className="text-xs font-mono tabular-nums font-bold text-indigo-900">
+                {completedCreativeIds.length} de {CREATIVE_MISSIONS.length} concluídas
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {CREATIVE_MISSIONS.map((cm) => {
+                const done = completedCreativeIds.includes(cm.id);
+                return (
+                  <div
+                    key={cm.id}
+                    className={`rounded-xl border p-3.5 flex flex-col justify-between gap-2.5 ${
+                      done ? 'border-emerald-300 bg-emerald-50/50' : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-bold text-indigo-800">{cm.tag}</span>
+                        <span className="font-mono font-semibold text-slate-600">{cm.bnccCode}</span>
+                      </div>
+                      <p className="text-xs sm:text-sm font-semibold text-slate-900 leading-snug">
+                        {cm.description}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                      <span className="text-xs font-mono font-bold text-amber-700">
+                        +{cm.starsReward} estrelas
+                      </span>
+                      {onNavigateUrl && (
+                        <button
+                          type="button"
+                          onClick={() => onNavigateUrl(cm.targetUrl)}
+                          className={`min-h-[44px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                            done
+                              ? 'bg-emerald-700 text-white hover:bg-emerald-800'
+                              : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                          }`}
+                        >
+                          {done
+                            ? '✓ Concluída · Abrir de novo'
+                            : cm.tool === 'estudio-svg'
+                              ? 'Ir ao Estúdio SVG'
+                              : 'Ir ao Cine Kids IA'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </>
+      )}
+
+      {/* Missões agrupadas pelos 3 Eixos (somente do ano ativo) */}
       <div className="space-y-8">
         {COMPUTING_AXES.map((axis) => {
-          const missionsInAxis = getMissionsByYearAndAxis(selectedYear, axis.id);
+          const missionsInAxis = getMissionsByYearAndAxis(activeYear, axis.id);
           if (missionsInAxis.length === 0) return null;
 
           const AxisIcon =
@@ -612,27 +1069,39 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
                         <span className="text-xs font-mono tabular-nums text-slate-600">
                           +{mission.starsReward} estrelas
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => openMission(mission)}
-                          className={`min-h-[40px] inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap ${
-                            status === 'concluida'
-                              ? 'bg-emerald-700 text-white hover:bg-emerald-800'
-                              : 'bg-blue-700 text-white hover:bg-blue-800'
-                          }`}
-                        >
+                        <div className="flex items-center gap-2">
                           {status === 'concluida' ? (
                             <>
-                              <CheckCircle2 className="w-4 h-4" />
-                              <span>Refazer missão</span>
+                              <button
+                                type="button"
+                                onClick={() => openMission(mission, false)}
+                                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-300 bg-white text-emerald-900 text-xs font-semibold hover:bg-emerald-50 whitespace-nowrap"
+                              >
+                                <CheckCircle2 className="w-4 h-4" />
+                                <span>Rever</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openMission(mission, true)}
+                                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 whitespace-nowrap"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                <span>Refazer missão</span>
+                              </button>
                             </>
                           ) : (
-                            <>
+                            <button
+                              type="button"
+                              onClick={() => openMission(mission, false)}
+                              className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-blue-700 text-white text-xs font-semibold hover:bg-blue-800 whitespace-nowrap"
+                            >
                               <Play className="w-3.5 h-3.5" />
-                              <span>{status === 'em-andamento' ? 'Continuar missão' : 'Iniciar missão'}</span>
-                            </>
+                              <span>
+                                {status === 'em-andamento' ? 'Continuar missão' : 'Iniciar missão'}
+                              </span>
+                            </button>
                           )}
-                        </button>
+                        </div>
                       </div>
                     </article>
                   );

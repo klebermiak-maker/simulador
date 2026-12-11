@@ -62,6 +62,29 @@ export const ComputingIllustration: React.FC<ComputingIllustrationProps> = ({
           </>
         );
       case 'notice-formats':
+        return (
+          <>
+            {/* Cartão 1: Texto */}
+            <rect x="18" y="24" width="66" height="74" rx="8" fill="#ffffff" stroke="#1e293b" strokeWidth="2.5" />
+            <text x="51" y="41" textAnchor="middle" fontSize="9" fontWeight="800" fill="#1d4ed8">TEXTO</text>
+            <line x1="28" y1="53" x2="74" y2="53" stroke="#334155" strokeWidth="3.5" strokeLinecap="round" />
+            <line x1="28" y1="65" x2="68" y2="65" stroke="#64748b" strokeWidth="3.5" strokeLinecap="round" />
+            <line x1="28" y1="77" x2="62" y2="77" stroke="#64748b" strokeWidth="3.5" strokeLinecap="round" />
+
+            {/* Cartão 2: Pictograma (Folha + Lupa + Sol) */}
+            <rect x="97" y="24" width="66" height="74" rx="8" fill="#ecfdf5" stroke="#059669" strokeWidth="2.5" />
+            <circle cx="144" cy="40" r="8" fill="#f59e0b" />
+            <path d="M110 74 C110 54 128 48 136 60 C128 74 118 78 110 74 Z" fill="#16a34a" />
+            <circle cx="136" cy="70" r="10" fill="#e0f2fe" stroke="#0f172a" strokeWidth="2.5" />
+            <line x1="143" y1="77" x2="152" y2="86" stroke="#0f172a" strokeWidth="3.5" strokeLinecap="round" />
+
+            {/* Cartão 3: Áudio (Alto-falante) */}
+            <rect x="176" y="24" width="66" height="74" rx="8" fill="#eff6ff" stroke="#1d4ed8" strokeWidth="2.5" />
+            <polygon points="190,54 200,54 212,44 212,78 200,68 190,68" fill="#1d4ed8" />
+            <path d="M219 52 Q226 61 219 70" fill="none" stroke="#2563eb" strokeWidth="3" strokeLinecap="round" />
+            <path d="M226 46 Q236 61 226 76" fill="none" stroke="#60a5fa" strokeWidth="3" strokeLinecap="round" />
+          </>
+        );
       case 'symbol-code':
       case 'binary-image':
       case 'pixel-rgb':

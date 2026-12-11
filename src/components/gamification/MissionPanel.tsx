@@ -1,447 +1,443 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   Award,
-  Check,
+  BookOpen,
+  Calculator,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Circle,
   Cpu,
+  Droplets,
+  Globe,
+  Layers,
+  Leaf,
+  Mountain,
+  Orbit,
+  RefreshCw,
+  Shapes,
+  ShieldCheck,
   Sparkles,
   Star,
   X,
 } from 'lucide-react';
-import { COMPUTING_MISSIONS } from '../../data/computingCurriculum';
+import { MissionDefinition, SchoolYear } from '../../types/browser';
+import { COMPUTING_MISSIONS, getAxisLabel, getMissionsByYear } from '../../data/computingCurriculum';
 import { CREATIVE_MISSIONS } from '../../data/creativeMissions';
-import { MISSIONS_DATA } from '../../data/safeFilter';
-import { MissionDefinition } from '../../types/browser';
-import {
-  AvatarId,
-  getStudentAvatar,
-  renderAvatarIcon,
-  STUDENT_AVATARS,
-} from './avatars';
-import { DigitalSafetyTipCard } from './DigitalSafetyTipCard';
-import { MissionJourneyMap } from './MissionJourneyMap';
 
 interface MissionPanelProps {
+  isOpen: boolean;
+  onClose: () => void;
+  missions: MissionDefinition[];
   completedStepIds: string[];
   completedMissionIds: string[];
   completedComputingIds: string[];
+  inProgressComputingIds: string[];
   completedCreativeIds: string[];
   stars: number;
-  avatarId: AvatarId;
-  onSelectAvatar: (avatarId: AvatarId) => void;
+  starsByYear: Record<SchoolYear, number>;
+  selectedYear: SchoolYear | null;
+  teacherCatalogMode: boolean;
   onNavigateToUrl: (url: string) => void;
-  onCompleteQuiz: (mission: MissionDefinition) => void;
-  onCloseMobile?: () => void;
+  onOpenComputingMission: (missionId: string, redo?: boolean) => void;
+  onChangeSchoolYear: () => void;
 }
 
+const BADGE_ICON_MAP = {
+  planet: Orbit,
+  droplet: Droplets,
+  shield: ShieldCheck,
+  leaf: Leaf,
+  mountain: Mountain,
+  globe: Globe,
+  shapes: Shapes,
+  calculator: Calculator,
+};
+
 export const MissionPanel: React.FC<MissionPanelProps> = ({
+  isOpen,
+  onClose,
+  missions,
   completedStepIds,
   completedMissionIds,
   completedComputingIds,
+  inProgressComputingIds,
   completedCreativeIds,
   stars,
-  avatarId,
-  onSelectAvatar,
+  starsByYear,
+  selectedYear,
+  teacherCatalogMode,
   onNavigateToUrl,
-  onCompleteQuiz,
-  onCloseMobile,
+  onOpenComputingMission,
+  onChangeSchoolYear,
 }) => {
-  const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
-  const [quizFeedback, setQuizFeedback] = useState<Record<string, 'correct' | 'wrong'>>({});
-  const [activeMissionId, setActiveMissionId] = useState<string | null>(null);
-  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
-  const missionRefs = useRef<Record<string, HTMLElement | null>>({});
+  const yearMissions = useMemo(
+    () => (selectedYear ? getMissionsByYear(selectedYear) : COMPUTING_MISSIONS),
+    [selectedYear]
+  );
 
-  const currentAvatar = getStudentAvatar(avatarId);
+  const completedInYear = useMemo(
+    () => yearMissions.filter((m) => completedComputingIds.includes(m.id)),
+    [completedComputingIds, yearMissions]
+  );
 
-  const level = Math.floor(stars / 40) + 1;
-  const levelName =
-    level >= 4
-      ? 'Guardião da Ciência'
-      : level === 3
-        ? 'Cientista Curioso'
-        : level === 2
-          ? 'Detetive Digital'
-          : 'Explorador Iniciante';
+  if (!isOpen) return null;
 
-  const totalMissionsAll =
-    MISSIONS_DATA.length + COMPUTING_MISSIONS.length + CREATIVE_MISSIONS.length;
-  const totalCompletedAll =
-    completedMissionIds.length + completedComputingIds.length + completedCreativeIds.length;
-
-  const handleSelectMissionNode = (missionId: string) => {
-    setActiveMissionId(missionId);
-    const cardEl = missionRefs.current[missionId];
-    if (cardEl) {
-      cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-  };
-
-  const handleSubmitQuiz = (mission: MissionDefinition) => {
-    const choice = selectedAnswers[mission.id];
-    if (choice === undefined) return;
-    if (choice === mission.correctOptionIndex) {
-      setQuizFeedback((prev) => ({ ...prev, [mission.id]: 'correct' }));
-      onCompleteQuiz(mission);
-    } else {
-      setQuizFeedback((prev) => ({ ...prev, [mission.id]: 'wrong' }));
-    }
-  };
+  const isFilteredStudentMode = !teacherCatalogMode && selectedYear !== null;
+  const yearCompletedAll =
+    isFilteredStudentMode &&
+    yearMissions.length > 0 &&
+    completedInYear.length === yearMissions.length;
+  const displayedStars = isFilteredStudentMode && selectedYear ? starsByYear[selectedYear] ?? 0 : stars;
 
   return (
-    <aside className="flex flex-col h-full bg-white border-l border-slate-200 text-slate-900">
-      {/* Header + Seletor de Avatar + Indicadores claros de Estrelas e Missões */}
-      <div className="p-4 border-b border-slate-200 bg-white">
-        <div className="flex items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setAvatarPickerOpen((prev) => !prev)}
-              aria-expanded={avatarPickerOpen}
-              aria-label={`Personagem atual: ${currentAvatar.name}. Toque para trocar de avatar`}
-              className={`min-h-[44px] min-w-[44px] rounded-xl border-2 flex items-center justify-center transition-transform hover:scale-105 shrink-0 ${currentAvatar.bgClass} ${currentAvatar.textClass} ${currentAvatar.borderClass}`}
-            >
-              {renderAvatarIcon(avatarId, 'w-5 h-5')}
-            </button>
-            <div className="min-w-0">
-              <h2 className="font-display text-base sm:text-lg font-bold text-slate-900 leading-tight truncate">
-                Diário de Missões
+    <div
+      className="fixed inset-0 z-40 flex justify-end bg-slate-900/35 backdrop-blur-[1px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label={
+        isFilteredStudentMode && selectedYear
+          ? `Diário do ${selectedYear}º ano`
+          : 'Diário de Missões do Chrome Kids'
+      }
+    >
+      <div className="w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col">
+        {/* Cabeçalho */}
+        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50">
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+              <BookOpen className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="font-display text-lg font-bold text-slate-900 leading-tight">
+                {isFilteredStudentMode && selectedYear
+                  ? `Diário do ${selectedYear}º ano`
+                  : 'Diário de Missões (Catálogo Completo)'}
               </h2>
-              <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-600">
-                <span className="truncate font-medium">{currentAvatar.name}</span>
-                <span aria-hidden="true">·</span>
-                <span className="whitespace-nowrap">
-                  Nível <span className="font-mono tabular-nums font-semibold">{level}</span>
-                </span>
-              </div>
+              <p className="text-xs text-slate-600 tabular-nums">
+                {isFilteredStudentMode && selectedYear
+                  ? `${completedInYear.length} de ${yearMissions.length} desafios concluídos`
+                  : `${completedComputingIds.length}/${COMPUTING_MISSIONS.length} Computação · ${completedMissionIds.length}/${missions.length} 3D`}
+              </p>
             </div>
           </div>
 
-          {onCloseMobile && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar diário de missões"
+            className="min-h-[44px] min-w-[44px] rounded-xl hover:bg-slate-200 text-slate-600 inline-flex items-center justify-center"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Barra de estrelas */}
+        <div className="px-5 py-3 bg-amber-50/70 border-b border-amber-200/80 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-amber-950 font-semibold text-sm">
+            <Star className="w-5 h-5 fill-amber-400 text-amber-600 shrink-0" />
+            <span className="tabular-nums">
+              {displayedStars} {displayedStars === 1 ? 'estrela' : 'estrelas'}
+              {isFilteredStudentMode && selectedYear ? ` no ${selectedYear}º ano` : ' no total'}
+            </span>
+          </div>
+          {isFilteredStudentMode && (
             <button
               type="button"
-              onClick={onCloseMobile}
-              aria-label="Fechar diário de missões"
-              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 lg:hidden shrink-0"
+              onClick={() => {
+                onClose();
+                onChangeSchoolYear();
+              }}
+              className="min-h-[38px] px-3 py-1 rounded-lg border border-amber-300 bg-white text-xs font-bold text-amber-950 hover:bg-amber-100"
             >
-              <X className="w-5 h-5" />
+              Trocar ano escolar
             </button>
           )}
         </div>
 
-        {/* Dois indicadores separados e sem ambiguidade */}
-        <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-          <div className="rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-2 flex items-center gap-1.5">
-            <Star className="w-4 h-4 text-amber-500 fill-amber-400 shrink-0" />
-            <span className="font-bold text-amber-950 tabular-nums">{stars} estrelas</span>
-          </div>
-          <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-2 flex items-center gap-1.5">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span className="font-bold text-emerald-950 tabular-nums">
-              {totalCompletedAll} de {totalMissionsAll} concluídas
-            </span>
-          </div>
-        </div>
-
-        {/* Botão para abrir/fechar escolha do personagem */}
-        <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
-          <span className="text-slate-600 truncate">{levelName}</span>
-          <button
-            type="button"
-            onClick={() => setAvatarPickerOpen((prev) => !prev)}
-            className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold transition-colors whitespace-nowrap shrink-0"
-          >
-            <span>Escolher Avatar</span>
-            {avatarPickerOpen ? (
-              <ChevronUp className="w-3.5 h-3.5" />
-            ) : (
-              <ChevronDown className="w-3.5 h-3.5" />
-            )}
-          </button>
-        </div>
-
-        {/* Grade de Seleção de Personagem */}
-        {avatarPickerOpen && (
-          <div
-            role="radiogroup"
-            aria-label="Escolha seu personagem da jornada"
-            className="mt-3 pt-3 border-t border-slate-100 grid grid-cols-3 gap-2"
-          >
-            {STUDENT_AVATARS.map((item) => {
-              const selected = item.id === avatarId;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => {
-                    onSelectAvatar(item.id);
-                    setAvatarPickerOpen(false);
-                  }}
-                  className={`relative min-h-[60px] p-2 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all ${
-                    selected
-                      ? `${item.bgClass} ${item.borderClass} ${item.textClass} ring-2 ring-blue-500`
-                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white hover:border-slate-300'
-                  }`}
-                >
-                  {selected && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute top-1 right-1 w-4 h-4 rounded-full bg-blue-700 text-white flex items-center justify-center"
-                    >
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    </span>
-                  )}
-                  {renderAvatarIcon(item.id, 'w-5 h-5')}
-                  <span className="text-[11px] font-semibold leading-none">{item.name}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Mapa de Missões com Ícones Conectados */}
-      <MissionJourneyMap
-        missions={MISSIONS_DATA}
-        completedStepIds={completedStepIds}
-        completedMissionIds={completedMissionIds}
-        activeMissionId={activeMissionId}
-        avatarId={avatarId}
-        onSelectMission={handleSelectMissionNode}
-      />
-
-      {/* Lista de Missões + Atalho Trilhas de Computação + Dica de Segurança */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-5">
-        {/* Acesso rápido às Trilhas de Computação */}
-        <section className="rounded-xl border border-blue-200 bg-blue-50/50 p-3.5 space-y-2">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-bold text-blue-950 inline-flex items-center gap-1.5">
-              <Cpu className="w-4 h-4 text-blue-700" />
-              <span>Trilhas de Computação (1º ao 5º Ano)</span>
-            </span>
-            <span className="font-mono tabular-nums font-bold text-blue-900">
-              {completedComputingIds.length + completedCreativeIds.length}/
-              {COMPUTING_MISSIONS.length + CREATIVE_MISSIONS.length}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              onNavigateToUrl('https://computacao.escola/trilhas');
-              if (onCloseMobile) onCloseMobile();
-            }}
-            className="w-full min-h-[44px] rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors px-3 py-2"
-          >
-            Abrir Missões de Computação
-          </button>
-        </section>
-
-        {/* Novas 4 Missões Criativas: Estúdio SVG & Cine Kids IA */}
-        <section className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 space-y-2.5">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-bold text-indigo-950">Estúdio SVG & Cine Kids IA</span>
-            <span className="font-mono tabular-nums font-bold text-indigo-900">
-              {completedCreativeIds.length}/{CREATIVE_MISSIONS.length}
-            </span>
-          </div>
-          <div className="space-y-2">
-            {CREATIVE_MISSIONS.map((cm) => {
-              const done = completedCreativeIds.includes(cm.id);
-              return (
-                <div
-                  key={cm.id}
-                  className={`rounded-lg border p-2.5 text-xs space-y-1.5 ${
-                    done
-                      ? 'border-emerald-200 bg-emerald-50/60'
-                      : 'border-slate-200 bg-white'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="font-bold text-slate-900">{cm.tag}</span>
-                    {done ? (
-                      <span className="text-emerald-700 font-bold">✓ Concluída</span>
-                    ) : (
-                      <span className="font-mono text-amber-700 font-bold">+{cm.starsReward}★</span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-slate-700 leading-snug">{cm.description}</p>
-                  {!done && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onNavigateToUrl(cm.targetUrl);
-                        if (onCloseMobile) onCloseMobile();
-                      }}
-                      className="w-full min-h-[38px] rounded-lg bg-indigo-600 text-white text-[11px] font-bold hover:bg-indigo-700 transition-colors"
-                    >
-                      {cm.tool === 'estudio-svg' ? 'Abrir Estúdio SVG' : 'Abrir Cine Kids IA'}
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        <DigitalSafetyTipCard />
-
-        <div className="flex items-center justify-between text-xs text-slate-600 pt-1">
-          <span className="font-bold text-slate-800">Laboratórios Temáticos</span>
-          <span className="font-mono tabular-nums">
-            {completedMissionIds.length} de {MISSIONS_DATA.length} concluídas
-          </span>
-        </div>
-
-        {MISSIONS_DATA.map((mission) => {
-          const isCompleted = completedMissionIds.includes(mission.id);
-          const isFocused = activeMissionId === mission.id;
-          const preQuizSteps = mission.steps.slice(0, 2);
-          const hasAnyStep = mission.steps.some((s) => completedStepIds.includes(s.id));
-          const readyForQuiz = preQuizSteps.every((s) => completedStepIds.includes(s.id));
-          const feedback = quizFeedback[mission.id];
-
-          const statusLabel = isCompleted
-            ? 'Concluída'
-            : hasAnyStep
-              ? 'Em andamento'
-              : 'Disponível';
-
-          return (
-            <section
-              key={mission.id}
-              ref={(el) => {
-                missionRefs.current[mission.id] = el;
-              }}
-              className={`rounded-xl border p-4 transition-colors ${
-                isCompleted
-                  ? 'border-emerald-200 bg-emerald-50/40'
-                  : isFocused
-                    ? 'border-blue-500 bg-blue-50/30 ring-2 ring-blue-100'
-                    : 'border-slate-200 bg-white'
-              }`}
+        {/* Lista */}
+        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {yearCompletedAll && selectedYear && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-2xl border-2 border-emerald-400 bg-emerald-50 p-4 text-emerald-950 space-y-1"
             >
-              <div className="text-xs text-slate-500 flex flex-wrap items-center justify-between gap-1.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span>{mission.subject}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono">{mission.bnccCode}</span>
-                </div>
-                <span
-                  className={`font-semibold ${
-                    isCompleted
-                      ? 'text-emerald-800'
-                      : hasAnyStep
-                        ? 'text-blue-800'
-                        : 'text-slate-600'
-                  }`}
-                >
-                  {statusLabel}
-                </span>
-              </div>
+              <p className="font-display text-base font-bold flex items-center gap-2">
+                <Award className="w-5 h-5 text-emerald-700 shrink-0" />
+                <span>Você concluiu os desafios do {selectedYear}º ano!</span>
+              </p>
+              <p className="text-xs text-emerald-900">
+                Todas as {yearMissions.length} missões deste ano foram registradas no Diário. Você pode refazer qualquer desafio quando quiser.
+              </p>
+            </div>
+          )}
 
-              <div className="mt-1 flex items-start justify-between gap-2">
-                <h3 className="font-display text-base font-bold text-slate-900 leading-snug">
-                  {mission.title}
+          {/* MODO ALUNO: APENAS OS DESAFIOS DO ANO SELECIONADO */}
+          {isFilteredStudentMode && selectedYear ? (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-sm font-bold text-slate-900">
+                  Desafios do {selectedYear}º ano ({completedInYear.length}/{yearMissions.length})
                 </h3>
-                {isCompleted && <Award className="w-5 h-5 text-emerald-600 shrink-0" />}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onNavigateToUrl('https://computacao.escola/trilhas');
+                    onClose();
+                  }}
+                  className="text-xs font-bold text-blue-700 hover:underline min-h-[36px] px-2"
+                >
+                  Abrir trilha
+                </button>
               </div>
 
-              <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">{mission.description}</p>
+              {yearMissions.map((mission) => {
+                const isDone = completedComputingIds.includes(mission.id);
+                const isInProgress = !isDone && inProgressComputingIds.includes(mission.id);
 
-              <ul className="mt-3 space-y-2">
-                {mission.steps.map((step) => {
-                  const done = completedStepIds.includes(step.id);
-                  return (
-                    <li key={step.id} className="flex items-start gap-2 text-xs">
-                      {done ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                      ) : (
-                        <Circle className="w-4 h-4 text-slate-300 shrink-0 mt-0.5" />
-                      )}
-                      <span className={done ? 'text-slate-800 font-medium' : 'text-slate-600'}>
-                        {step.label}
+                return (
+                  <div
+                    key={mission.id}
+                    className={`rounded-2xl border p-3.5 space-y-2.5 ${
+                      isDone
+                        ? 'border-emerald-300 bg-emerald-50/60'
+                        : isInProgress
+                          ? 'border-amber-300 bg-amber-50/40'
+                          : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-[11px] font-mono font-bold text-blue-800">
+                          {mission.code} · {getAxisLabel(mission.axis)}
+                        </p>
+                        <h4 className="font-display text-sm font-bold text-slate-900 leading-snug mt-0.5">
+                          {mission.title}
+                        </h4>
+                      </div>
+                      <span
+                        className={`text-[11px] font-bold px-2 py-0.5 rounded-lg shrink-0 ${
+                          isDone
+                            ? 'bg-emerald-100 text-emerald-900'
+                            : isInProgress
+                              ? 'bg-amber-100 text-amber-900'
+                              : 'bg-slate-100 text-slate-700'
+                        }`}
+                      >
+                        {isDone ? 'Concluída' : isInProgress ? 'Em andamento' : 'Disponível'}
                       </span>
-                    </li>
-                  );
-                })}
-              </ul>
+                    </div>
 
-              {!isCompleted && (
-                <div className="mt-3 pt-3 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onNavigateToUrl(mission.targetUrl);
-                      if (onCloseMobile) onCloseMobile();
-                    }}
-                    className="w-full min-h-[40px] rounded-lg bg-blue-700 text-white text-xs font-semibold hover:bg-blue-800 transition-colors px-3 py-2 whitespace-nowrap"
-                  >
-                    Abrir Site da Missão
-                  </button>
-                </div>
-              )}
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="text-xs font-semibold text-amber-800 inline-flex items-center gap-1 tabular-nums">
+                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-600" />
+                        +{mission.starsReward} estrelas
+                      </span>
 
-              {readyForQuiz && !isCompleted && (
-                <div className="mt-3 pt-3 border-t border-slate-200">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-blue-800">
-                    <Sparkles className="w-4 h-4 text-amber-500" />
-                    <span>Desafio Final (+{mission.starsReward} estrelas)</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onOpenComputingMission(mission.id, isDone);
+                          onClose();
+                        }}
+                        className={`min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                          isDone
+                            ? 'border border-emerald-300 bg-white text-emerald-900 hover:bg-emerald-50'
+                            : 'bg-blue-700 text-white hover:bg-blue-800'
+                        }`}
+                      >
+                        {isDone ? (
+                          <>
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            <span>Refazer missão</span>
+                          </>
+                        ) : (
+                          <span>{isInProgress ? 'Continuar' : 'Abrir desafio'}</span>
+                        )}
+                      </button>
+                    </div>
                   </div>
-                  <p className="mt-1.5 text-xs font-semibold text-slate-800">{mission.quizQuestion}</p>
-
-                  <div className="mt-2 space-y-1.5">
-                    {mission.quizOptions.map((option, idx) => {
-                      const checked = selectedAnswers[mission.id] === idx;
-                      return (
-                        <button
-                          key={option}
-                          type="button"
-                          onClick={() =>
-                            setSelectedAnswers((prev) => ({ ...prev, [mission.id]: idx }))
-                          }
-                          className={`w-full min-h-[40px] text-left px-3 py-2 rounded-lg border text-xs transition-colors ${
-                            checked
-                              ? 'border-blue-600 bg-blue-50 text-blue-900 font-semibold'
-                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                          }`}
-                        >
-                          {option}
-                        </button>
-                      );
-                    })}
+                );
+              })}
+            </div>
+          ) : (
+            /* MODO PROFESSOR / CATÁLOGO COMPLETO */
+            <>
+              <div className="rounded-2xl border-2 border-blue-200 bg-blue-50/70 p-4 space-y-2.5">
+                <div className="flex items-start gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-blue-700 text-white flex items-center justify-center shrink-0">
+                    <Cpu className="w-5 h-5" />
                   </div>
-
-                  {feedback === 'wrong' && (
-                    <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
-                      Quase lá! Observe o simulador mais um pouco e tente outra resposta.
+                  <div className="flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-display text-sm font-bold text-slate-900">
+                        Trilhas BNCC Computação (1º ao 5º Ano)
+                      </h3>
+                      <span className="text-xs font-bold text-blue-800 tabular-nums">
+                        {completedComputingIds.length}/{COMPUTING_MISSIONS.length}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-700 mt-0.5 leading-snug">
+                      Visão completa para acompanhamento do professor.
                     </p>
-                  )}
+                  </div>
+                </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleSubmitQuiz(mission)}
-                    disabled={selectedAnswers[mission.id] === undefined}
-                    className="mt-2.5 w-full min-h-[40px] rounded-lg bg-emerald-600 disabled:bg-slate-200 disabled:text-slate-500 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors"
+                <div className="h-2 rounded-full bg-blue-100 overflow-hidden">
+                  <div
+                    className="h-full bg-blue-700 rounded-full transition-all"
+                    style={{
+                      width: `${Math.round(
+                        (completedComputingIds.length / COMPUTING_MISSIONS.length) * 100
+                      )}%`,
+                    }}
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onNavigateToUrl('https://computacao.escola/trilhas');
+                    onClose();
+                  }}
+                  className="w-full min-h-[42px] rounded-xl bg-blue-700 text-white text-xs font-bold hover:bg-blue-800 transition-colors"
+                >
+                  Abrir Trilhas de Computação
+                </button>
+              </div>
+
+              <div className="rounded-2xl border-2 border-indigo-200 bg-indigo-50/50 p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-display text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                    <Layers className="w-4 h-4 text-indigo-700" />
+                    <span>Oficinas: Estúdio SVG &amp; Cine Kids IA</span>
+                  </h3>
+                  <span className="text-xs font-bold text-indigo-800 tabular-nums">
+                    {completedCreativeIds.length}/{CREATIVE_MISSIONS.length}
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  {CREATIVE_MISSIONS.map((cm) => {
+                    const done = completedCreativeIds.includes(cm.id);
+                    return (
+                      <div
+                        key={cm.id}
+                        className={`rounded-xl border p-2.5 text-xs space-y-1.5 ${
+                          done ? 'border-emerald-300 bg-emerald-50/70' : 'border-indigo-200 bg-white'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-900">{cm.title}</span>
+                          <span className="font-bold text-emerald-700 shrink-0">
+                            {done ? '✓ Feita' : `+${cm.starsReward}★`}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-600 leading-snug">{cm.description}</p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onNavigateToUrl(cm.targetUrl);
+                            onClose();
+                          }}
+                          className="min-h-[34px] px-3 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-bold hover:bg-indigo-700"
+                        >
+                          {done ? 'Abrir oficina' : 'Ir para oficina'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {missions.map((mission) => {
+                const isComplete = completedMissionIds.includes(mission.id);
+                const BadgeIcon = BADGE_ICON_MAP[mission.badgeIcon];
+                const doneSteps = mission.steps.filter((s) =>
+                  completedStepIds.includes(s.id)
+                ).length;
+
+                return (
+                  <div
+                    key={mission.id}
+                    className={`rounded-2xl border p-4 space-y-3 ${
+                      isComplete
+                        ? 'border-emerald-300 bg-emerald-50/50'
+                        : 'border-slate-200 bg-white'
+                    }`}
                   >
-                    Confirmar Resposta
-                  </button>
-                </div>
-              )}
+                    <div className="flex items-start gap-3">
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                          isComplete
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-blue-50 text-blue-700'
+                        }`}
+                      >
+                        {isComplete ? <Award className="w-5 h-5" /> : <BadgeIcon className="w-5 h-5" />}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-blue-700">
+                            {mission.bnccCode}
+                          </span>
+                          <span className="text-xs font-bold text-amber-700 tabular-nums">
+                            +{mission.starsReward} ★
+                          </span>
+                        </div>
+                        <h3 className="font-display text-sm font-bold text-slate-900 leading-snug mt-0.5">
+                          {mission.title}
+                        </h3>
+                        <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                          {mission.description}
+                        </p>
+                      </div>
+                    </div>
 
-              {isCompleted && (
-                <div className="mt-3 pt-3 border-t border-emerald-200 text-xs text-emerald-800">
-                  <strong>Concluída!</strong> {mission.quizExplanation}
-                </div>
-              )}
-            </section>
-          );
-        })}
+                    <div className="space-y-1.5 pt-1 border-t border-slate-100">
+                      {mission.steps.map((step) => {
+                        const done = completedStepIds.includes(step.id);
+                        return (
+                          <div key={step.id} className="flex items-center gap-2 text-xs">
+                            <CheckCircle2
+                              className={`w-4 h-4 shrink-0 ${
+                                done ? 'text-emerald-600' : 'text-slate-300'
+                              }`}
+                            />
+                            <span
+                              className={
+                                done ? 'text-slate-800 font-medium line-through' : 'text-slate-600'
+                              }
+                            >
+                              {step.label}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-[11px] text-slate-500 tabular-nums">
+                        {doneSteps}/{mission.steps.length} etapas
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onNavigateToUrl(mission.targetUrl);
+                          onClose();
+                        }}
+                        className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-700 text-white text-xs font-semibold hover:bg-blue-800 transition-colors"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>{isComplete ? 'Revisitar laboratório' : 'Ir para o laboratório'}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </>
+          )}
+        </div>
       </div>
-    </aside>
+    </div>
   );
 };

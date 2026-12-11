@@ -18,6 +18,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { normalizeText } from '../../data/safeFilter';
+import { handleTablistKeyDown } from '../../utils/keyboardNav';
 import { playTone } from '../../utils/soundEffects';
 import { speakPtBr } from '../../utils/speechPtBr';
 import {
@@ -100,65 +101,9 @@ const BLOCKED_WORDS = [
   'scary',
 ];
 
-const SUBJECT_HINTS = [
-  'astronauta',
-  'foguete',
-  'robo',
-  'borboleta',
-  'peixe',
-  'carro',
-  'gota',
-  'planeta',
-  'crianca',
-  'estudante',
-  'cientista',
-  'nave',
-  'passaro',
-];
-
-const ACTION_HINTS = [
-  'voar',
-  'voando',
-  'flutuar',
-  'flutuando',
-  'pular',
-  'pulando',
-  'girar',
-  'girando',
-  'nadar',
-  'nadando',
-  'acender',
-  'acendendo',
-  'brilhar',
-  'brilhando',
-  'explorar',
-  'explorando',
-  'saltando',
-  'rodando',
-  'viajando',
-];
-
-const SETTING_HINTS = [
-  'espaco',
-  'sideral',
-  'planeta',
-  'planetas',
-  'estrelas',
-  'galaxia',
-  'lua',
-  'floresta',
-  'mar',
-  'oceano',
-  'cidade',
-  'laboratorio',
-  'escola',
-  'jardim',
-  'aquarela',
-  'luzes',
-  'colorida',
-  'brilhante',
-  'universo',
-];
+const SUPPORTED_CHARACTERS_LIST = Object.values(CHARACTER_META).map((m) => m.label);
+const SUPPORTED_ACTIONS_LIST = Object.values(ACTION_META).map((m) => m.label);
+const SUPPORTED_SCENARIOS_LIST = Object.values(SCENARIO_META).map((m) => m.label);
 
 const SPACE_KEYWORDS = [
   'espaco',
@@ -298,6 +243,10 @@ export const CineKidsStudio: React.FC<CineKidsStudioProps> = ({
   const [renderedScene, setRenderedScene] = useState(() => parseCinePrompt(initialPrompt));
   const [playVersion, setPlayVersion] = useState(1);
   const [safetyAlert, setSafetyAlert] = useState<string | null>(null);
+  const [unsupportedFeedback, setUnsupportedFeedback] = useState<{
+    prompt: string;
+    missingParts: ('personagem' | 'ação' | 'cenário')[];
+  } | null>(null);
 
   // Desafio Detetive Digital abaixo do player
   const [questionIdx, setQuestionIdx] = useState(0);
@@ -319,6 +268,7 @@ export const CineKidsStudio: React.FC<CineKidsStudioProps> = ({
     setActionIdx(nextAction);
     setWhereIdx(nextWhere);
     setSafetyAlert(null);
+    setUnsupportedFeedback(null);
     const nextSentence = `${BLOCK_WHO[nextWho].label} ${BLOCK_ACTION[nextAction].label} ${BLOCK_WHERE[nextWhere].label}.`;
     setRenderedScene(parseCinePrompt(nextSentence));
     setPlayVersion((v) => v + 1);
@@ -334,6 +284,7 @@ export const CineKidsStudio: React.FC<CineKidsStudioProps> = ({
   const handleInsertVocabularyWord = (phrase: string) => {
     playTone('click', muted);
     setSafetyAlert(null);
+    setUnsupportedFeedback(null);
     setMode('escritor');
     setWriterPrompt((prev) => {
       const base = prev.trim();
@@ -347,25 +298,16 @@ export const CineKidsStudio: React.FC<CineKidsStudioProps> = ({
     setLastInsertedWord(phrase);
   };
 
-  // Prévia em tempo real do que o motor local interpretou no comando atual
+  // Prévia em tempo real do que o motor local realmente reconheceu no comando atual
   const previewParsed = useMemo(() => parseCinePrompt(activePrompt), [activePrompt]);
 
-  // Semáforo de Qualidade do Prompt (3 estrelas)
+  // Semáforo de Qualidade do Prompt calculado ESTRITAMENTE pelas partes reconhecidas
   const promptQuality = useMemo(() => {
     const norm = normalizeText(activePrompt);
     const words = norm ? norm.split(/\s+/).filter(Boolean) : [];
-    const hasSubject =
-      mode === 'blocos' ||
-      SUBJECT_HINTS.some((w) => norm.includes(w)) ||
-      words.length >= 3;
-    const hasAction =
-      mode === 'blocos' ||
-      ACTION_HINTS.some((w) => norm.includes(w)) ||
-      /\b\w+(ando|endo|indo)\b/.test(norm);
-    const hasSetting =
-      mode === 'blocos' ||
-      SETTING_HINTS.some((w) => norm.includes(w)) ||
-      words.length >= 7;
+    const hasSubject = mode === 'blocos' ? true : previewParsed.recognized.character;
+    const hasAction = mode === 'blocos' ? true : previewParsed.recognized.action;
+    const hasSetting = mode === 'blocos' ? true : previewParsed.recognized.scenario;
 
     const starsCount = [hasSubject, hasAction, hasSetting].filter(Boolean).length;
     const isSpaceTheme = SPACE_KEYWORDS.some((kw) => norm.includes(kw));
@@ -378,7 +320,7 @@ export const CineKidsStudio: React.FC<CineKidsStudioProps> = ({
       starsCount,
       isSpaceTheme,
     };
-  }, [activePrompt, mode]);
+  }, [activePrompt, mode, previewParsed]);
 
   const checkSafety = (text: string): boolean => {
     const norm = normalizeText(text);
@@ -387,6 +329,7 @@ export const CineKidsStudio: React.FC<CineKidsStudioProps> = ({
 
   const handleRenderAnimation = () => {
     setSafetyAlert(null);
+    setUnsupportedFeedback(null);
 
     if (!activePrompt || activePrompt.length < 5) {
       playTone('block', muted);
@@ -404,12 +347,30 @@ export const CineKidsStudio: React.FC<CineKidsStudioProps> = ({
     }
 
     const parsed = parseCinePrompt(activePrompt);
+
+    // No Modo Diretor Escritor, se alguma parte não estiver no catálogo local, avisar antes de animar
+    if (mode === 'escritor') {
+      const missingParts: ('personagem' | 'ação' | 'cenário')[] = [];
+      if (!parsed.recognized.character) missingParts.push('personagem');
+      if (!parsed.recognized.action) missingParts.push('ação');
+      if (!parsed.recognized.scenario) missingParts.push('cenário');
+
+      if (missingParts.length > 0) {
+        playTone('block', muted);
+        setUnsupportedFeedback({ prompt: activePrompt, missingParts });
+        speakPtBr(
+          `Ainda não temos ${missingParts.join(', ')} desse pedido no catálogo local. Escolha opções compatíveis abaixo para animar sua cena.`
+        );
+        return;
+      }
+    }
+
     setRenderedScene(parsed);
     setPlayVersion((v) => v + 1);
     playTone('victory', muted);
     speakPtBr(`Ação! Animando agora: ${activePrompt}`);
 
-    // Missão de Escrita Espacial (3 detalhes claros sobre o espaço no comando)
+    // Missão de Escrita Espacial (3 partes reconhecidas sobre o espaço no comando)
     if (
       promptQuality.isSpaceTheme &&
       promptQuality.starsCount === 3 &&
@@ -518,10 +479,19 @@ export const CineKidsStudio: React.FC<CineKidsStudioProps> = ({
               type="button"
               role="tab"
               aria-selected={mode === 'blocos'}
+              tabIndex={mode === 'blocos' ? 0 : -1}
+              onKeyDown={(e) =>
+                handleTablistKeyDown(e, 0, 2, (nextIdx) => {
+                  setMode(nextIdx === 0 ? 'blocos' : 'escritor');
+                  setSafetyAlert(null);
+                  setUnsupportedFeedback(null);
+                })
+              }
               onClick={() => {
                 playTone('click', muted);
                 setMode('blocos');
                 setSafetyAlert(null);
+                setUnsupportedFeedback(null);
               }}
               className={`min-h-[46px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-colors ${
                 mode === 'blocos'
@@ -536,10 +506,19 @@ export const CineKidsStudio: React.FC<CineKidsStudioProps> = ({
               type="button"
               role="tab"
               aria-selected={mode === 'escritor'}
+              tabIndex={mode === 'escritor' ? 0 : -1}
+              onKeyDown={(e) =>
+                handleTablistKeyDown(e, 1, 2, (nextIdx) => {
+                  setMode(nextIdx === 0 ? 'blocos' : 'escritor');
+                  setSafetyAlert(null);
+                  setUnsupportedFeedback(null);
+                })
+              }
               onClick={() => {
                 playTone('click', muted);
                 setMode('escritor');
                 setSafetyAlert(null);
+                setUnsupportedFeedback(null);
               }}
               className={`min-h-[46px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-colors ${
                 mode === 'escritor'
@@ -700,6 +679,7 @@ export const CineKidsStudio: React.FC<CineKidsStudioProps> = ({
               onChange={(e) => {
                 setWriterPrompt(e.target.value);
                 setSafetyAlert(null);
+                setUnsupportedFeedback(null);
               }}
               placeholder="Exemplo: Um foguete girando entre estrelas no espaço sideral, ou um peixe nadando no fundo do mar."
               className="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 text-sm text-slate-900 focus:bg-white focus:border-blue-600"
@@ -716,6 +696,7 @@ export const CineKidsStudio: React.FC<CineKidsStudioProps> = ({
                     playTone('click', muted);
                     setWriterPrompt(example);
                     setSafetyAlert(null);
+                    setUnsupportedFeedback(null);
                   }}
                   className="min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-900 transition-colors"
                 >
@@ -724,11 +705,11 @@ export const CineKidsStudio: React.FC<CineKidsStudioProps> = ({
               ))}
             </div>
 
-            {/* Semáforo de Qualidade + Leituras do Motor Procedural */}
+            {/* Semáforo de Qualidade + Partes Realmente Reconhecidas */}
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-800">
-                  Semáforo de Qualidade do Prompt ({promptQuality.starsCount}/3 estrelas)
+                  Partes reconhecidas no seu comando ({promptQuality.starsCount}/3 estrelas)
                 </span>
                 <div className="flex items-center gap-1" aria-label={`${promptQuality.starsCount} de 3 estrelas de qualidade`}>
                   {[1, 2, 3].map((n) => (
@@ -747,33 +728,54 @@ export const CineKidsStudio: React.FC<CineKidsStudioProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                 <div
                   className={`rounded-lg border px-3 py-2 font-semibold ${
-                    promptQuality.hasSubject
+                    previewParsed.recognized.character
                       ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                      : 'border-slate-200 bg-white text-slate-600'
+                      : 'border-amber-200 bg-amber-50/70 text-amber-950'
                   }`}
                 >
-                  {promptQuality.hasSubject ? '★' : '☆'} Personagem: {CHARACTER_META[previewParsed.character].emoji} {previewParsed.characterLabel}
-                  {previewParsed.secondaryCharacter
-                    ? ` + ${CHARACTER_META[previewParsed.secondaryCharacter].emoji} ${previewParsed.secondaryCharacterLabel}`
-                    : ''}
+                  {previewParsed.recognized.character ? (
+                    <>
+                      ★ Personagem reconhecido: {CHARACTER_META[previewParsed.character].emoji}{' '}
+                      {previewParsed.characterLabel}
+                      {previewParsed.secondaryCharacter
+                        ? ` + ${CHARACTER_META[previewParsed.secondaryCharacter].emoji} ${previewParsed.secondaryCharacterLabel}`
+                        : ''}
+                    </>
+                  ) : (
+                    <>☆ Personagem: Não reconhecido no catálogo</>
+                  )}
                 </div>
                 <div
                   className={`rounded-lg border px-3 py-2 font-semibold ${
-                    promptQuality.hasAction
+                    previewParsed.recognized.action
                       ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                      : 'border-slate-200 bg-white text-slate-600'
+                      : 'border-amber-200 bg-amber-50/70 text-amber-950'
                   }`}
                 >
-                  {promptQuality.hasAction ? '★' : '☆'} Ação: {ACTION_META[previewParsed.action].emoji} {previewParsed.actionLabel}
+                  {previewParsed.recognized.action ? (
+                    <>
+                      ★ Ação reconhecida: {ACTION_META[previewParsed.action].emoji}{' '}
+                      {previewParsed.actionLabel}
+                    </>
+                  ) : (
+                    <>☆ Ação: Não reconhecida no catálogo</>
+                  )}
                 </div>
                 <div
                   className={`rounded-lg border px-3 py-2 font-semibold ${
-                    promptQuality.hasSetting
+                    previewParsed.recognized.scenario
                       ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                      : 'border-slate-200 bg-white text-slate-600'
+                      : 'border-amber-200 bg-amber-50/70 text-amber-950'
                   }`}
                 >
-                  {promptQuality.hasSetting ? '★' : '☆'} Cenário: {SCENARIO_META[previewParsed.scenario].emoji} {previewParsed.scenarioLabel}
+                  {previewParsed.recognized.scenario ? (
+                    <>
+                      ★ Cenário reconhecido: {SCENARIO_META[previewParsed.scenario].emoji}{' '}
+                      {previewParsed.scenarioLabel}
+                    </>
+                  ) : (
+                    <>☆ Cenário: Não reconhecido no catálogo</>
+                  )}
                 </div>
               </div>
             </div>
@@ -881,6 +883,57 @@ export const CineKidsStudio: React.FC<CineKidsStudioProps> = ({
             </div>
           )}
         </section>
+
+        {/* Aviso quando partes do comando não existem no catálogo local */}
+        {unsupportedFeedback && (
+          <div
+            role="alert"
+            className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 text-xs sm:text-sm text-amber-950 space-y-2.5"
+          >
+            <p className="font-bold flex items-start gap-2">
+              <ShieldAlert className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+              <span>
+                Não foi possível gerar “{unsupportedFeedback.prompt}” ainda porque{' '}
+                <strong>{unsupportedFeedback.missingParts.join(', ')}</strong> não{' '}
+                {unsupportedFeedback.missingParts.length === 1 ? 'está disponível' : 'estão disponíveis'} no catálogo local do Cine Kids.
+              </span>
+            </p>
+            <div className="space-y-1 text-xs text-amber-950">
+              {unsupportedFeedback.missingParts.includes('personagem') && (
+                <p>
+                  <strong>Personagens disponíveis:</strong> {SUPPORTED_CHARACTERS_LIST.join(', ')}.
+                </p>
+              )}
+              {unsupportedFeedback.missingParts.includes('ação') && (
+                <p>
+                  <strong>Ações disponíveis:</strong> {SUPPORTED_ACTIONS_LIST.join(', ')}.
+                </p>
+              )}
+              {unsupportedFeedback.missingParts.includes('cenário') && (
+                <p>
+                  <strong>Cenários disponíveis:</strong> {SUPPORTED_SCENARIOS_LIST.join(', ')}.
+                </p>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-xs font-bold">Sugestões compatíveis para testar:</span>
+              {WRITER_EXAMPLES.slice(0, 3).map((sug) => (
+                <button
+                  key={sug}
+                  type="button"
+                  onClick={() => {
+                    playTone('click', muted);
+                    setWriterPrompt(sug);
+                    setUnsupportedFeedback(null);
+                  }}
+                  className="min-h-[38px] px-3 py-1 rounded-lg bg-white border border-amber-300 text-xs font-semibold text-amber-950 hover:bg-amber-100"
+                >
+                  Usar: {sug}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Alerta de Guardrail Escolar */}
         {safetyAlert && (

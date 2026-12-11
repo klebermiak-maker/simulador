@@ -7,6 +7,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  FolderOpen,
   Grid,
   Image as ImageIcon,
   Layers,
@@ -33,8 +34,37 @@ import {
   StudioThemeId,
 } from '../../data/svgStudioKits';
 import { normalizeText } from '../../data/safeFilter';
+import { SVG_NOTEBOOK_STORAGE_KEY } from '../../utils/missionDraftStorage';
 import { playTone } from '../../utils/soundEffects';
 import { speakPtBr } from '../../utils/speechPtBr';
+
+interface SavedSvgNotebookEntry {
+  themeId: StudioThemeId;
+  layers: StudioLayer[];
+  selectedLayerId: string;
+  title: string;
+  savedAt: string;
+}
+
+function loadSavedNotebookEntry(): SavedSvgNotebookEntry | null {
+  try {
+    const raw = window.localStorage.getItem(SVG_NOTEBOOK_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedSvgNotebookEntry>;
+    if (parsed && parsed.themeId && Array.isArray(parsed.layers) && parsed.layers.length > 0) {
+      return {
+        themeId: parsed.themeId,
+        layers: parsed.layers,
+        selectedLayerId: parsed.selectedLayerId || parsed.layers[0].id,
+        title: parsed.title || 'Criação salva',
+        savedAt: parsed.savedAt || '',
+      };
+    }
+  } catch {
+    // Ignora JSON inválido
+  }
+  return null;
+}
 
 interface SvgStudioLabProps {
   muted: boolean;
@@ -488,6 +518,10 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
   const [generatorError, setGeneratorError] = useState<string | null>(null);
   const [generatorStatus, setGeneratorStatus] = useState<string | null>(null);
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [savedNotebook, setSavedNotebook] = useState<SavedSvgNotebookEntry | null>(() =>
+    loadSavedNotebookEntry()
+  );
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragStateRef = useRef<{
@@ -645,35 +679,57 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
     const clone = svgRef.current.cloneNode(true) as SVGSVGElement;
     clone.querySelectorAll('[data-studio-ui="true"]').forEach((el) => el.remove());
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('width', '640');
+    clone.setAttribute('height', '420');
+    clone.setAttribute('viewBox', '0 0 640 420');
     return new XMLSerializer().serializeToString(clone);
   };
 
   const handleDownloadSvg = () => {
+    setExportError(null);
     const svgString = serializeCurrentSvg();
-    if (!svgString) return;
-    playTone('coin', muted);
-    const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `chrome-kids-estudio-svg-${activeThemeId}.svg`;
-    a.click();
-    URL.revokeObjectURL(url);
+    if (!svgString) {
+      setExportError('Não foi possível preparar o arquivo SVG agora. Tente novamente.');
+      return;
+    }
+    try {
+      playTone('coin', muted);
+      const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `chrome-kids-estudio-svg-${activeThemeId}.svg`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setExportError('Não foi possível baixar o arquivo SVG neste navegador.');
+    }
   };
 
   const handleDownloadPng = () => {
+    setExportError(null);
     const svgString = serializeCurrentSvg();
-    if (!svgString) return;
+    if (!svgString) {
+      setExportError('Não foi possível preparar a imagem PNG agora. Tente novamente.');
+      return;
+    }
     playTone('coin', muted);
     const img = new Image();
-    const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(svgBlob);
+    img.crossOrigin = 'anonymous';
+    const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgString)}`;
+
     img.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = 1280;
-      canvas.height = 840;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1280;
+        canvas.height = 840;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          setExportError('Não foi possível criar o quadro PNG neste navegador.');
+          return;
+        }
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -681,14 +737,39 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
         const a = document.createElement('a');
         a.href = pngUrl;
         a.download = `chrome-kids-estudio-svg-${activeThemeId}.png`;
+        document.body.appendChild(a);
         a.click();
+        a.remove();
+      } catch {
+        setExportError('Erro ao converter o desenho para PNG. Tente baixar em formato SVG.');
       }
-      URL.revokeObjectURL(url);
     };
-    img.src = url;
+
+    img.onerror = () => {
+      setExportError('Não foi possível gerar o arquivo PNG neste navegador. Você pode baixar em SVG.');
+    };
+
+    img.src = dataUrl;
+  };
+
+  const handleReopenSavedCreation = () => {
+    const latest = loadSavedNotebookEntry();
+    if (!latest) {
+      setExportError('Nenhuma criação salva encontrada no Caderno ainda.');
+      return;
+    }
+    playTone('click', muted);
+    setExportError(null);
+    setActiveThemeId(latest.themeId);
+    setLayers(latest.layers.map((l) => ({ ...l })));
+    setSelectedLayerId(latest.selectedLayerId);
+    setInteractionCount((c) => Math.max(c, 1));
+    setSavedFeedback(`Criação “${latest.title}” reaberta com todas as camadas, cores e textos salvos!`);
+    speakPtBr(`Criação ${latest.title} reaberta do Caderno.`);
   };
 
   const handleFinishAndSave = () => {
+    setExportError(null);
     if (interactionCount === 0) {
       playTone('block', muted);
       setSavedFeedback('Mova, pinte ou reorganize pelo menos uma camada antes de salvar no caderno!');
@@ -696,15 +777,33 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
       return;
     }
 
-    let missionUnlockedMsg = 'Obra salva no Caderno! Você pode baixar sua imagem em PNG ou SVG.';
+    const themeInfo =
+      STUDIO_THEME_LIBRARIES.find((t) => t.id === activeThemeId) || STUDIO_THEME_LIBRARIES[0];
+    const notebookEntry: SavedSvgNotebookEntry = {
+      themeId: activeThemeId,
+      layers: layers.map((l) => ({ ...l })),
+      selectedLayerId,
+      title: themeInfo.title,
+      savedAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+    };
+
+    try {
+      window.localStorage.setItem(SVG_NOTEBOOK_STORAGE_KEY, JSON.stringify(notebookEntry));
+      setSavedNotebook(notebookEntry);
+    } catch {
+      setExportError('Não foi possível gravar a cópia editável no armazenamento local.');
+    }
+
+    let missionUnlockedMsg =
+      'Obra salva no Caderno! Use “Reabrir criação” quando quiser continuar editando, ou baixe em PNG ou SVG.';
     if (waterMissionStatus?.ready && !completedCreativeIds.includes('creative-svg-ciclo')) {
       onCompleteCreativeMission('creative-svg-ciclo');
       missionUnlockedMsg =
-        'Missão concluída: Ciclo da Água em Camadas! As nuvens ficaram acima do rio e o Sol brilha em amarelo.';
+        'Missão concluída: Ciclo da Água em Camadas! Obra editável salva no Caderno.';
     } else if (robotMissionStatus?.ready && !completedCreativeIds.includes('creative-svg-robo')) {
       onCompleteCreativeMission('creative-svg-robo');
       missionUnlockedMsg =
-        'Missão concluída: Camadas do Robô Explorador montadas na ordem correta (Corpo, Cabeça e Braços)!';
+        'Missão concluída: Camadas do Robô Explorador na ordem correta! Obra editável salva no Caderno.';
     } else {
       playTone('victory', muted);
       onTriggerConfetti?.('Obra salva no Caderno!', missionUnlockedMsg);
@@ -745,6 +844,17 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
             <span>Ouvir instrução</span>
           </button>
 
+          {savedNotebook && (
+            <button
+              type="button"
+              onClick={handleReopenSavedCreation}
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-indigo-300 bg-indigo-50 text-indigo-900 text-xs font-bold hover:bg-indigo-100"
+            >
+              <FolderOpen className="w-4 h-4 shrink-0" />
+              <span>Reabrir criação</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleDownloadSvg}
@@ -773,6 +883,16 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
           </button>
         </div>
       </div>
+
+      {exportError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs sm:text-sm font-semibold text-rose-900 flex items-center gap-2"
+        >
+          <ShieldAlert className="w-5 h-5 text-rose-600 shrink-0" />
+          <span>{exportError}</span>
+        </div>
+      )}
 
       {/* Banners de Missão Ativa */}
       {waterMissionStatus && (
@@ -971,7 +1091,7 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
               <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  aria-label="Diminuir tamanho da camada"
+                  aria-label={`Diminuir tamanho da camada ${selectedLayer.name}`}
                   onClick={() => {
                     playTone('click', muted);
                     updateLayer(selectedLayer.id, (l) => ({
@@ -985,7 +1105,7 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
                 </button>
                 <button
                   type="button"
-                  aria-label="Aumentar tamanho da camada"
+                  aria-label={`Aumentar tamanho da camada ${selectedLayer.name}`}
                   onClick={() => {
                     playTone('click', muted);
                     updateLayer(selectedLayer.id, (l) => ({
@@ -999,7 +1119,7 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
                 </button>
                 <button
                   type="button"
-                  aria-label="Girar camada para a esquerda"
+                  aria-label={`Girar camada ${selectedLayer.name} para a esquerda`}
                   onClick={() => {
                     playTone('click', muted);
                     updateLayer(selectedLayer.id, (l) => ({ ...l, rotation: l.rotation - 15 }));
@@ -1010,7 +1130,7 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
                 </button>
                 <button
                   type="button"
-                  aria-label="Girar camada para a direita"
+                  aria-label={`Girar camada ${selectedLayer.name} para a direita`}
                   onClick={() => {
                     playTone('click', muted);
                     updateLayer(selectedLayer.id, (l) => ({ ...l, rotation: l.rotation + 15 }));
@@ -1132,10 +1252,10 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
                 </span>
                 <div className="flex items-center gap-1">
                   {[
-                    { label: '←', dx: -20, dy: 0, aria: 'Mover para esquerda' },
-                    { label: '↑', dx: 0, dy: -20, aria: 'Mover para cima' },
-                    { label: '↓', dx: 0, dy: 20, aria: 'Mover para baixo' },
-                    { label: '→', dx: 20, dy: 0, aria: 'Mover para direita' },
+                    { label: '←', dx: -20, dy: 0, aria: `Mover ${selectedLayer.name} para esquerda` },
+                    { label: '↑', dx: 0, dy: -20, aria: `Mover ${selectedLayer.name} para cima` },
+                    { label: '↓', dx: 0, dy: 20, aria: `Mover ${selectedLayer.name} para baixo` },
+                    { label: '→', dx: 20, dy: 0, aria: `Mover ${selectedLayer.name} para direita` },
                   ].map((btn) => (
                     <button
                       key={btn.label}
@@ -1149,7 +1269,7 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
                           y: Math.max(20, Math.min(400, l.y + btn.dy)),
                         }));
                       }}
-                      className="min-h-[38px] min-w-[38px] rounded-lg border border-slate-300 bg-white hover:bg-blue-50 font-bold text-slate-800"
+                      className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-300 bg-white hover:bg-blue-50 font-bold text-slate-800"
                     >
                       {btn.label}
                     </button>
@@ -1261,11 +1381,13 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
                     <div className="flex items-center justify-between gap-1.5">
                       <button
                         type="button"
+                        aria-label={`Selecionar camada ${layer.name}`}
+                        aria-pressed={active}
                         onClick={() => {
                           playTone('click', muted);
                           setSelectedLayerId(layer.id);
                         }}
-                        className="flex-1 min-w-0 min-h-[36px] flex items-center gap-2 text-left"
+                        className="flex-1 min-w-0 min-h-[40px] flex items-center gap-2 text-left"
                       >
                         <span
                           className="w-4 h-4 rounded-md border border-slate-400 shrink-0"
@@ -1284,7 +1406,7 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
                             playTone('click', muted);
                             updateLayer(layer.id, (l) => ({ ...l, visible: !l.visible }));
                           }}
-                          className="min-h-[36px] min-w-[36px] rounded-lg border border-slate-200 bg-white inline-flex items-center justify-center text-slate-700 hover:bg-slate-100"
+                          className="min-h-[40px] min-w-[40px] rounded-lg border border-slate-200 bg-white inline-flex items-center justify-center text-slate-700 hover:bg-slate-100"
                         >
                           {layer.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5 text-slate-400" />}
                         </button>
@@ -1295,7 +1417,7 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
                             playTone('click', muted);
                             updateLayer(layer.id, (l) => ({ ...l, locked: !l.locked }));
                           }}
-                          className="min-h-[36px] min-w-[36px] rounded-lg border border-slate-200 bg-white inline-flex items-center justify-center text-slate-700 hover:bg-slate-100"
+                          className="min-h-[40px] min-w-[40px] rounded-lg border border-slate-200 bg-white inline-flex items-center justify-center text-slate-700 hover:bg-slate-100"
                         >
                           {layer.locked ? <Lock className="w-3.5 h-3.5 text-amber-700" /> : <Unlock className="w-3.5 h-3.5" />}
                         </button>
@@ -1307,8 +1429,9 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
                         <button
                           type="button"
                           disabled={actualIdx >= layers.length - 1}
+                          aria-label={`Trazer ${layer.name} para frente`}
                           onClick={() => handleMoveOrder(layer.id, 'up')}
-                          className="flex-1 min-h-[34px] inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-35"
+                          className="flex-1 min-h-[38px] inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-35"
                         >
                           <ArrowUp className="w-3 h-3" />
                           <span>Trazer frente</span>
@@ -1316,8 +1439,9 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
                         <button
                           type="button"
                           disabled={actualIdx <= 1}
+                          aria-label={`Enviar ${layer.name} para trás`}
                           onClick={() => handleMoveOrder(layer.id, 'down')}
-                          className="flex-1 min-h-[34px] inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-35"
+                          className="flex-1 min-h-[38px] inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-35"
                         >
                           <ArrowDown className="w-3 h-3" />
                           <span>Enviar trás</span>

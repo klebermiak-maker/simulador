@@ -163,6 +163,7 @@ export type InteractiveActivityConfig =
       prompt: string;
       steps: { id: string; text: string }[];
       correctOrderIds: string[];
+      acceptedOrderIds?: string[][];
       revealKeyword?: string;
       successMessage: string;
     }
