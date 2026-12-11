@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Award,
   BookOpen,
@@ -9,6 +9,7 @@ import {
   Globe,
   Layers,
   Leaf,
+  Lock,
   Mountain,
   Orbit,
   RefreshCw,
@@ -16,11 +17,18 @@ import {
   ShieldCheck,
   Sparkles,
   Star,
+  Trophy,
   X,
 } from 'lucide-react';
 import { MissionDefinition, SchoolYear } from '../../types/browser';
-import { COMPUTING_MISSIONS, getAxisLabel, getMissionsByYear } from '../../data/computingCurriculum';
+import {
+  COMPUTING_MISSIONS,
+  getAxisLabel,
+  getMissionsByYear,
+  SCHOOL_YEARS,
+} from '../../data/computingCurriculum';
 import { CREATIVE_MISSIONS } from '../../data/creativeMissions';
+import { playTone } from '../../utils/soundEffects';
 
 interface MissionPanelProps {
   isOpen: boolean;
@@ -51,6 +59,15 @@ const BADGE_ICON_MAP = {
   calculator: Calculator,
 };
 
+interface EarnedBadgeItem {
+  id: string;
+  label: string;
+  code: string;
+  starsReward: number;
+  kind: 'computing' | 'creative' | 'lab';
+  axisOrSubject: string;
+}
+
 export const MissionPanel: React.FC<MissionPanelProps> = ({
   isOpen,
   onClose,
@@ -68,6 +85,8 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
   onOpenComputingMission,
   onChangeSchoolYear,
 }) => {
+  const [selectedBadgeNote, setSelectedBadgeNote] = useState<string | null>(null);
+
   const yearMissions = useMemo(
     () => (selectedYear ? getMissionsByYear(selectedYear) : COMPUTING_MISSIONS),
     [selectedYear]
@@ -78,9 +97,86 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
     [completedComputingIds, yearMissions]
   );
 
+  const isFilteredStudentMode = !teacherCatalogMode && selectedYear !== null;
+
+  const earnedBadges = useMemo<EarnedBadgeItem[]>(() => {
+    if (isFilteredStudentMode && selectedYear) {
+      return completedInYear.map((m) => ({
+        id: m.id,
+        label: m.title,
+        code: m.code,
+        starsReward: m.starsReward,
+        kind: 'computing',
+        axisOrSubject: getAxisLabel(m.axis),
+      }));
+    }
+
+    const list: EarnedBadgeItem[] = [];
+    for (const m of COMPUTING_MISSIONS) {
+      if (completedComputingIds.includes(m.id)) {
+        list.push({
+          id: m.id,
+          label: m.title,
+          code: m.code,
+          starsReward: m.starsReward,
+          kind: 'computing',
+          axisOrSubject: `${m.year}º ano · ${getAxisLabel(m.axis)}`,
+        });
+      }
+    }
+    for (const cm of CREATIVE_MISSIONS) {
+      if (completedCreativeIds.includes(cm.id)) {
+        list.push({
+          id: cm.id,
+          label: cm.badgeName,
+          code: cm.bnccCode,
+          starsReward: cm.starsReward,
+          kind: 'creative',
+          axisOrSubject: cm.tag,
+        });
+      }
+    }
+    for (const lm of missions) {
+      if (completedMissionIds.includes(lm.id)) {
+        list.push({
+          id: lm.id,
+          label: lm.badgeName,
+          code: lm.bnccCode,
+          starsReward: lm.starsReward,
+          kind: 'lab',
+          axisOrSubject: lm.subject,
+        });
+      }
+    }
+    return list;
+  }, [
+    completedComputingIds,
+    completedCreativeIds,
+    completedInYear,
+    completedMissionIds,
+    isFilteredStudentMode,
+    missions,
+    selectedYear,
+  ]);
+
+  const unlockedYearTrophies = useMemo(() => {
+    const yearsToCheck: SchoolYear[] =
+      isFilteredStudentMode && selectedYear ? [selectedYear] : SCHOOL_YEARS.map((y) => y.year);
+    return yearsToCheck.map((yr) => {
+      const list = getMissionsByYear(yr);
+      const done = list.filter((m) => completedComputingIds.includes(m.id)).length;
+      return {
+        year: yr,
+        done,
+        total: list.length,
+        unlocked: list.length > 0 && done === list.length,
+        stars: starsByYear[yr] ?? 0,
+      };
+    });
+  }, [completedComputingIds, isFilteredStudentMode, selectedYear, starsByYear]);
+
   if (!isOpen) return null;
 
-  const isFilteredStudentMode = !teacherCatalogMode && selectedYear !== null;
   const yearCompletedAll =
     isFilteredStudentMode &&
     yearMissions.length > 0 &&
@@ -131,8 +227,8 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
 
         {/* Barra de estrelas */}
         <div className="px-5 py-3 bg-amber-50/70 border-b border-amber-200/80 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-amber-950 font-semibold text-sm">
-            <Star className="w-5 h-5 fill-amber-400 text-amber-600 shrink-0" />
+          <div className="group flex items-center gap-2 text-amber-950 font-semibold text-sm">
+            <Star className="w-5 h-5 fill-amber-400 text-amber-600 shrink-0 transition-transform duration-300 group-hover:rotate-12 group-hover:scale-125" />
             <span className="tabular-nums">
               {displayedStars} {displayedStars === 1 ? 'estrela' : 'estrelas'}
               {isFilteredStudentMode && selectedYear ? ` no ${selectedYear}º ano` : ' no total'}
@@ -154,14 +250,185 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
 
         {/* Lista */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {/* Galeria Interativa de Troféus e Insígnias Conquistadas */}
+          <section
+            aria-label="Troféus e insígnias conquistadas"
+            className="rounded-2xl border border-amber-200 bg-amber-50/40 p-3.5 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-xs font-bold uppercase tracking-wide text-amber-900 flex items-center gap-1.5">
+                <Trophy className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>Troféus e Insígnias</span>
+              </h3>
+              <span className="text-[11px] font-bold text-amber-800 tabular-nums">
+                {earnedBadges.length}{' '}
+                {earnedBadges.length === 1 ? 'insígnia' : 'insígnias'}
+              </span>
+            </div>
+
+            {/* Troféu(s) de Ano Escolar */}
+            <div
+              className={`grid gap-2 ${
+                unlockedYearTrophies.length === 1 ? 'grid-cols-1' : 'grid-cols-5'
+              }`}
+            >
+              {unlockedYearTrophies.map((t) => (
+                <button
+                  key={t.year}
+                  type="button"
+                  onClick={() => {
+                    playTone(t.unlocked ? 'coin' : 'pop');
+                    setSelectedBadgeNote(
+                      t.unlocked
+                        ? `Troféu do ${t.year}º ano desbloqueado! Todos os ${t.total} desafios concluídos (${t.stars} estrelas).`
+                        : `Troféu do ${t.year}º ano: faltam ${t.total - t.done} ${
+                            t.total - t.done === 1 ? 'desafio' : 'desafios'
+                          } para desbloquear.`
+                    );
+                  }}
+                  aria-label={
+                    t.unlocked
+                      ? `Troféu do ${t.year}º ano conquistado com ${t.stars} estrelas`
+                      : `Troféu do ${t.year}º ano bloqueado: ${t.done} de ${t.total} desafios`
+                  }
+                  className={`rounded-xl border text-left transition-all ${
+                    t.unlocked
+                      ? 'trophy-card border-amber-400 bg-white p-2.5 cursor-pointer'
+                      : 'border-slate-200 bg-slate-50/80 p-2 opacity-75 hover:opacity-100'
+                  }`}
+                >
+                  <div
+                    className={`flex items-center ${
+                      unlockedYearTrophies.length === 1
+                        ? 'justify-between gap-3'
+                        : 'flex-col justify-center gap-1 text-center'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div
+                        className={`relative w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                          t.unlocked
+                            ? 'bg-amber-100 text-amber-600 border border-amber-300'
+                            : 'bg-slate-200 text-slate-500'
+                        }`}
+                      >
+                        {t.unlocked ? (
+                          <>
+                            <Trophy className="trophy-icon w-5 h-5" />
+                            <Sparkles
+                              aria-hidden="true"
+                              className="trophy-sparkle w-3.5 h-3.5 text-amber-500 absolute -top-1.5 -right-1.5"
+                            />
+                          </>
+                        ) : (
+                          <Lock className="w-4 h-4" />
+                        )}
+                      </div>
+                      {unlockedYearTrophies.length === 1 && (
+                        <div>
+                          <p className="font-display text-sm font-bold text-slate-900 leading-tight">
+                            {t.unlocked
+                              ? `Troféu Completo do ${t.year}º ano`
+                              : `Troféu do ${t.year}º ano`}
+                          </p>
+                          <p className="text-[11px] text-slate-600 tabular-nums">
+                            {t.unlocked
+                              ? `${t.done}/${t.total} desafios · ${t.stars} estrelas`
+                              : `${t.done} de ${t.total} desafios concluídos`}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+
+                    {unlockedYearTrophies.length > 1 ? (
+                      <span className="text-[11px] font-bold text-slate-800 tabular-nums">
+                        {t.year}º ({t.done}/{t.total})
+                      </span>
+                    ) : (
+                      <span
+                        className={`text-[11px] font-bold px-2.5 py-1 rounded-lg shrink-0 ${
+                          t.unlocked
+                            ? 'bg-amber-100 text-amber-900'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {t.unlocked ? 'Conquistado ★' : 'Em progresso'}
+                      </span>
+                    )}
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            {/* Grade de Insígnias Conquistadas com micro-interações no hover/foco */}
+            {earnedBadges.length > 0 ? (
+              <div className="grid grid-cols-2 gap-2">
+                {earnedBadges.map((badge) => (
+                  <button
+                    key={badge.id}
+                    type="button"
+                    onClick={() => {
+                      playTone('coin');
+                      setSelectedBadgeNote(
+                        `Insígnia ${badge.code} (${badge.label}) conquistada! +${badge.starsReward} estrelas em ${badge.axisOrSubject}.`
+                      );
+                    }}
+                    className="badge-medallion rounded-xl border border-emerald-300 bg-white p-2.5 text-left flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <div className="relative w-9 h-9 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-700 flex items-center justify-center shrink-0">
+                      <Award className="badge-icon w-4 h-4" />
+                      <Sparkles
+                        aria-hidden="true"
+                        className="trophy-sparkle w-3 h-3 text-amber-500 absolute -top-1 -right-1"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[10px] font-mono font-bold text-emerald-800 truncate">
+                        {badge.code}
+                      </p>
+                      <p className="text-xs font-bold text-slate-900 truncate leading-tight">
+                        {badge.label}
+                      </p>
+                      <p className="text-[10px] font-semibold text-amber-700 tabular-nums">
+                        +{badge.starsReward} ★
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-600 bg-white/80 rounded-xl border border-amber-200/70 px-3 py-2">
+                Conclua sua primeira missão para colecionar insígnias brilhantes aqui!
+              </p>
+            )}
+
+            {selectedBadgeNote && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-xl border border-amber-300 bg-white px-3 py-2 text-[11px] font-semibold text-slate-800 flex items-start justify-between gap-2"
+              >
+                <span>{selectedBadgeNote}</span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedBadgeNote(null)}
+                  aria-label="Fechar detalhe da insígnia"
+                  className="text-slate-500 hover:text-slate-800 shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </section>
+
           {yearCompletedAll && selectedYear && (
             <div
               role="status"
               aria-live="polite"
-              className="rounded-2xl border-2 border-emerald-400 bg-emerald-50 p-4 text-emerald-950 space-y-1"
+              className="trophy-card rounded-2xl border-2 border-emerald-400 bg-emerald-50 p-4 text-emerald-950 space-y-1"
             >
               <p className="font-display text-base font-bold flex items-center gap-2">
-                <Award className="w-5 h-5 text-emerald-700 shrink-0" />
+                <Award className="trophy-icon w-5 h-5 text-emerald-700 shrink-0" />
                 <span>Você concluiu os desafios do {selectedYear}º ano!</span>
               </p>
               <p className="text-xs text-emerald-900">
@@ -196,12 +463,12 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
                 return (
                   <div
                     key={mission.id}
-                    className={`rounded-2xl border p-3.5 space-y-2.5 ${
+                    className={`rounded-2xl border p-3.5 space-y-2.5 transition-all duration-200 ${
                       isDone
-                        ? 'border-emerald-300 bg-emerald-50/60'
+                        ? 'badge-medallion border-emerald-300 bg-emerald-50/60'
                         : isInProgress
-                          ? 'border-amber-300 bg-amber-50/40'
-                          : 'border-slate-200 bg-white'
+                          ? 'border-amber-300 bg-amber-50/40 hover:border-amber-400'
+                          : 'border-slate-200 bg-white hover:border-blue-300'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -214,7 +481,7 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
                         </h4>
                       </div>
                       <span
-                        className={`text-[11px] font-bold px-2 py-0.5 rounded-lg shrink-0 ${
+                        className={`text-[11px] font-bold px-2 py-0.5 rounded-lg shrink-0 inline-flex items-center gap-1 ${
                           isDone
                             ? 'bg-emerald-100 text-emerald-900'
                             : isInProgress
@@ -222,7 +489,10 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
                               : 'bg-slate-100 text-slate-700'
                         }`}
                       >
-                        {isDone ? 'Concluída' : isInProgress ? 'Em andamento' : 'Disponível'}
+                        {isDone && <Award className="badge-icon w-3 h-3" />}
+                        <span>
+                          {isDone ? 'Concluída' : isInProgress ? 'Em andamento' : 'Disponível'}
+                        </span>
                       </span>
                     </div>
 
@@ -322,12 +592,15 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
                       <div
                         key={cm.id}
                         className={`rounded-xl border p-2.5 text-xs space-y-1.5 ${
-                          done ? 'border-emerald-300 bg-emerald-50/70' : 'border-indigo-200 bg-white'
+                          done
+                            ? 'badge-medallion border-emerald-300 bg-emerald-50/70'
+                            : 'border-indigo-200 bg-white'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-bold text-slate-900">{cm.title}</span>
-                          <span className="font-bold text-emerald-700 shrink-0">
+                          <span className="font-bold text-emerald-700 shrink-0 inline-flex items-center gap-1">
+                            {done && <Award className="badge-icon w-3.5 h-3.5" />}
                             {done ? '✓ Feita' : `+${cm.starsReward}★`}
                           </span>
                         </div>
@@ -360,19 +633,29 @@ export const MissionPanel: React.FC<MissionPanelProps> = ({
                     key={mission.id}
                     className={`rounded-2xl border p-4 space-y-3 ${
                       isComplete
-                        ? 'border-emerald-300 bg-emerald-50/50'
+                        ? 'badge-medallion border-emerald-300 bg-emerald-50/50'
                         : 'border-slate-200 bg-white'
                     }`}
                   >
                     <div className="flex items-start gap-3">
                       <div
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                        className={`relative w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                           isComplete
                             ? 'bg-emerald-600 text-white'
                             : 'bg-blue-50 text-blue-700'
                         }`}
                       >
-                        {isComplete ? <Award className="w-5 h-5" /> : <BadgeIcon className="w-5 h-5" />}
+                        {isComplete ? (
+                          <>
+                            <Award className="badge-icon w-5 h-5" />
+                            <Sparkles
+                              aria-hidden="true"
+                              className="trophy-sparkle w-3.5 h-3.5 text-amber-300 absolute -top-1 -right-1"
+                            />
+                          </>
+                        ) : (
+                          <BadgeIcon className="w-5 h-5" />
+                        )}
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">

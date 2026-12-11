@@ -662,7 +662,7 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
     }
 
     const result = generateLocalSceneFromPrompt(text);
-    playTone('coin', muted);
+    playTone('magic', muted);
     setActiveThemeId(result.themeId);
     setLayers(result.layers);
     const firstUnlocked = result.layers.find((l) => !l.locked) || result.layers[0];
@@ -693,7 +693,7 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
       return;
     }
     try {
-      playTone('coin', muted);
+      playTone('success', muted);
       const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -715,7 +715,7 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
       setExportError('Não foi possível preparar a imagem PNG agora. Tente novamente.');
       return;
     }
-    playTone('coin', muted);
+    playTone('success', muted);
     const img = new Image();
     img.crossOrigin = 'anonymous';
     const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgString)}`;
@@ -758,7 +758,7 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
       setExportError('Nenhuma criação salva encontrada no Caderno ainda.');
       return;
     }
-    playTone('click', muted);
+    playTone('pop', muted);
     setExportError(null);
     setActiveThemeId(latest.themeId);
     setLayers(latest.layers.map((l) => ({ ...l })));
@@ -771,7 +771,7 @@ export const SvgStudioLab: React.FC<SvgStudioLabProps> = ({
   const handleFinishAndSave = () => {
     setExportError(null);
     if (interactionCount === 0) {
-      playTone('block', muted);
+      playTone('hint', muted);
       setSavedFeedback('Mova, pinte ou reorganize pelo menos uma camada antes de salvar no caderno!');
       speakPtBr('Mova, pinte ou reorganize pelo menos uma camada antes de salvar no caderno.');
       return;

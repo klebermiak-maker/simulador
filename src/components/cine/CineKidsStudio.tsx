@@ -356,7 +356,7 @@ export const CineKidsStudio: React.FC<CineKidsStudioProps> = ({
       if (!parsed.recognized.scenario) missingParts.push('cenário');
 
       if (missingParts.length > 0) {
-        playTone('block', muted);
+        playTone('hint', muted);
         setUnsupportedFeedback({ prompt: activePrompt, missingParts });
         speakPtBr(
           `Ainda não temos ${missingParts.join(', ')} desse pedido no catálogo local. Escolha opções compatíveis abaixo para animar sua cena.`
@@ -367,7 +367,7 @@ export const CineKidsStudio: React.FC<CineKidsStudioProps> = ({
 
     setRenderedScene(parsed);
     setPlayVersion((v) => v + 1);
-    playTone('victory', muted);
+    playTone('magic', muted);
     speakPtBr(`Ação! Animando agora: ${activePrompt}`);
 
     // Missão de Escrita Espacial (3 partes reconhecidas sobre o espaço no comando)
@@ -390,10 +390,10 @@ export const CineKidsStudio: React.FC<CineKidsStudioProps> = ({
       if (!completedCreativeIds.includes('creative-cine-detetive')) {
         onCompleteCreativeMission('creative-cine-detetive');
       } else {
-        playTone('victory', muted);
+        playTone('success', muted);
       }
     } else {
-      playTone('block', muted);
+      playTone('hint', muted);
       setQuizResult('wrong');
       speakPtBr(
         'Quase lá! Pense em como ajudar as pessoas a saber que a animação foi criada por computador.'

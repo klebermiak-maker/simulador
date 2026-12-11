@@ -35,6 +35,7 @@ import {
   MissionStage,
   saveMissionDraft,
 } from '../../utils/missionDraftStorage';
+import { playTone } from '../../utils/soundEffects';
 import { stopSpeech } from '../../utils/speechPtBr';
 import { ComputingIllustration } from './ComputingIllustration';
 import { ComputingInteractiveActivity } from './ComputingInteractiveActivity';
@@ -321,6 +322,7 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
       challengeStatus,
       activityState,
     });
+    playTone('success');
     onCompleteActivity(activeMission.id);
   }, [
     activeMission,
@@ -356,6 +358,7 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
 
     const handleCheckChallenge = () => {
       if (!activityValidated) {
+        playTone('hint');
         setLiveStatus(
           'Conclua e valide a atividade interativa antes de responder ao desafio final.'
         );
@@ -375,6 +378,7 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
         setLiveStatus(`Resposta correta! ${activeMission.challenge.explanation}`);
         onCompleteMission(activeMission);
       } else {
+        playTone('hint');
         setChallengeStatus('wrong');
         persistDraft(activeMission.id, {
           stage,
