@@ -34,7 +34,10 @@ import { BrowserLoadingSkeleton } from './components/chrome/BrowserLoadingSkelet
 import { BrowserViewportContent } from './components/chrome/BrowserViewportContent';
 import { YearSelectorGate } from './components/chrome/YearSelectorGate';
 import { AvatarId } from './components/gamification/avatars';
-import { MissionCelebration } from './components/gamification/MissionCelebration';
+import {
+  MissionCelebration,
+  YearCelebrationSummary,
+} from './components/gamification/MissionCelebration';
 import { MissionPanel } from './components/gamification/MissionPanel';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { TeacherSafetyModal } from './components/teacher/TeacherSafetyModal';
@@ -294,6 +297,7 @@ export default function App() {
   const [missionsOpen, setMissionsOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [celebratingMission, setCelebratingMission] = useState<MissionDefinition | null>(null);
+  const [celebratedYear, setCelebratedYear] = useState<YearCelebrationSummary | null>(null);
   const [isPageLoading, setIsPageLoading] = useState(false);
   const loadTimerRef = useRef<number | null>(null);
 
@@ -478,6 +482,21 @@ export default function App() {
     [muted]
   );
 
+  const triggerYearCompleteCelebration = useCallback(
+    (year: SchoolYear) => {
+      const yearList = getMissionsByYear(year);
+      const totalStars = yearList.reduce((acc, m) => acc + m.starsReward, 0);
+      playTone('yearComplete', muted);
+      setCelebratingMission(null);
+      setCelebratedYear({
+        year,
+        totalStars,
+        totalChallenges: yearList.length,
+      });
+    },
+    [muted]
+  );
+
   const handleCompleteComputingMission = useCallback(
     (mission: ComputingMission) => {
       setProgress((prev) => {
@@ -488,13 +507,24 @@ export default function App() {
           );
           return prev;
         }
-        playTone('badge', muted);
         const nextCompleted = [...prev.completedComputingIds, mission.id];
         const yearList = getMissionsByYear(mission.year);
         const finishedWholeYear = yearList.every((m) => nextCompleted.includes(m.id));
+        const totalYearStars = yearList.reduce((acc, m) => acc + m.starsReward, 0);
+
         if (finishedWholeYear) {
-          setToastMessage(`Você concluiu os desafios do ${mission.year}º ano! +${mission.starsReward} estrelas.`);
+          playTone('yearComplete', muted);
+          setCelebratingMission(null);
+          setCelebratedYear({
+            year: mission.year,
+            totalStars: totalYearStars,
+            totalChallenges: yearList.length,
+          });
+          setToastMessage(
+            `Você concluiu os desafios do ${mission.year}º ano! Todas as ${totalYearStars} estrelas desbloqueadas!`
+          );
         } else {
+          playTone('badge', muted);
           setToastMessage(`Missão ${mission.code} concluída! +${mission.starsReward} estrelas.`);
         }
         return {
@@ -1357,6 +1387,7 @@ export default function App() {
               onStartComputingMission={handleStartComputingMission}
               onCompleteComputingActivity={handleCompleteComputingActivity}
               onCompleteComputingMission={handleCompleteComputingMission}
+              onCelebrateYearComplete={triggerYearCompleteCelebration}
               onCompleteCreativeMission={handleCompleteCreativeMission}
               onTriggerConfetti={handleTriggerStudioConfetti}
             />
@@ -1445,12 +1476,18 @@ export default function App() {
         </div>
       )}
 
-      {/* Celebração com confete ao concluir missão */}
+      {/* Celebração com confete e fanfarra ao concluir missão ou todas as estrelas do ano */}
       <MissionCelebration
         mission={celebratingMission}
+        celebratedYear={celebratedYear}
         avatarId={progress.avatarId}
         allMissionsCompleted={progress.completedMissionIds.length >= MISSIONS_DATA.length}
-        onDismiss={() => setCelebratingMission(null)}
+        muted={muted}
+        onReplayFestiveSound={() => playTone('yearComplete', muted)}
+        onDismiss={() => {
+          setCelebratingMission(null);
+          setCelebratedYear(null);
+        }}
       />
 
       {/* Modal do Professor / Responsável (Catálogo Completo, Oficinas, BNCC & Filtros) */}

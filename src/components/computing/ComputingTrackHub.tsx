@@ -57,6 +57,7 @@ interface ComputingTrackHubProps {
   onStartMission: (missionId: string) => void;
   onCompleteActivity: (missionId: string) => void;
   onCompleteMission: (mission: ComputingMission) => void;
+  onCelebrateYearComplete?: (year: SchoolYear) => void;
   onBackHome: () => void;
   onNavigateUrl?: (url: string) => void;
 }
@@ -78,6 +79,7 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
   onStartMission,
   onCompleteActivity,
   onCompleteMission,
+  onCelebrateYearComplete,
   onBackHome,
   onNavigateUrl,
 }) => {
@@ -855,13 +857,25 @@ export const ComputingTrackHub: React.FC<ComputingTrackHubProps> = ({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onChangeSchoolYear}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs sm:text-sm font-bold hover:bg-emerald-800"
-          >
-            Trocar ano escolar
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {onCelebrateYearComplete && (
+              <button
+                type="button"
+                onClick={() => onCelebrateYearComplete(activeYear)}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 text-white text-xs sm:text-sm font-bold hover:bg-amber-600 transition-colors"
+              >
+                <Sparkles className="w-4 h-4 shrink-0" />
+                <span>Comemorar conquista</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onChangeSchoolYear}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs sm:text-sm font-bold hover:bg-emerald-800"
+            >
+              Trocar ano escolar
+            </button>
+          </div>
         </div>
       )}
 

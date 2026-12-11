@@ -17,7 +17,7 @@ function getAudioContext(): AudioContext | null {
 }
 
 export function playTone(
-  type: 'click' | 'step' | 'badge' | 'block' | 'coin' | 'victory',
+  type: 'click' | 'step' | 'badge' | 'block' | 'coin' | 'victory' | 'yearComplete',
   muted: boolean
 ): void {
   if (muted) return;
@@ -108,6 +108,59 @@ export function playTone(
       gain.connect(ctx.destination);
       osc.start(t);
       osc.stop(t + dur + 0.02);
+    });
+    return;
+  }
+
+  if (type === 'yearComplete') {
+    // Fanfarra festiva especial ao desbloquear todas as estrelas de um ano escolar
+    const scheduleVoice = (
+      freq: number,
+      startOffset: number,
+      duration: number,
+      wave: OscillatorType,
+      peakGain: number
+    ) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const t = now + startOffset;
+      osc.type = wave;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(peakGain, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + duration + 0.03);
+    };
+
+    // 1) Melodia principal triunfal em Dó maior (C5 -> E5 -> G5 -> C6 -> B5 -> C6 -> E6 -> G6)
+    const melody: [number, number, number][] = [
+      [523.25, 0.0, 0.14],
+      [659.25, 0.11, 0.14],
+      [783.99, 0.22, 0.16],
+      [1046.5, 0.34, 0.22],
+      [987.77, 0.52, 0.12],
+      [1046.5, 0.63, 0.16],
+      [1318.51, 0.78, 0.2],
+      [1567.98, 0.96, 0.48],
+    ];
+    melody.forEach(([freq, offset, dur]) => {
+      scheduleVoice(freq, offset, dur, 'triangle', 0.095);
+      // Harmonia suave uma oitava abaixo para dar corpo festivo
+      scheduleVoice(freq * 0.5, offset, dur, 'sine', 0.04);
+    });
+
+    // 2) Chuva de brilho de estrelas (arpejo agudo estilo sinos mágicos)
+    const sparkles = [1046.5, 1318.51, 1567.98, 1975.53, 2093.0];
+    sparkles.forEach((freq, idx) => {
+      scheduleVoice(freq, 0.92 + idx * 0.065, 0.26, 'sine', 0.05);
+    });
+
+    // 3) Acorde final luminoso de conquista completa (C5 + E5 + G5 + C6)
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq) => {
+      scheduleVoice(freq, 1.24, 0.72, 'triangle', 0.055);
     });
     return;
   }

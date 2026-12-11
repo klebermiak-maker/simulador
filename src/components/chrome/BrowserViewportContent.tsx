@@ -84,6 +84,7 @@ interface BrowserViewportContentProps {
   onStartComputingMission: (missionId: string) => void;
   onCompleteComputingActivity: (missionId: string) => void;
   onCompleteComputingMission: (mission: ComputingMission) => void;
+  onCelebrateYearComplete?: (year: SchoolYear) => void;
   onCompleteCreativeMission: (missionId: string) => void;
   onTriggerConfetti: (title: string, message: string) => void;
 }
@@ -168,6 +169,7 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
   onStartComputingMission,
   onCompleteComputingActivity,
   onCompleteComputingMission,
+  onCelebrateYearComplete,
   onCompleteCreativeMission,
   onTriggerConfetti,
 }) => {
@@ -209,6 +211,7 @@ export const BrowserViewportContent: React.FC<BrowserViewportContentProps> = ({
         onStartMission={onStartComputingMission}
         onCompleteActivity={onCompleteComputingActivity}
         onCompleteMission={onCompleteComputingMission}
+        onCelebrateYearComplete={onCelebrateYearComplete}
         onBackHome={() => onNavigate('chrome://nova-guia')}
         onNavigateUrl={onNavigate}
       />
